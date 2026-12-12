@@ -69,8 +69,8 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 
 | Criterion | State |
 |---|---|
-| License and redistribution evidence | Evidence gathered (LGPL-3.0 plus Apache-2.0/MIT/ISC dependencies); **owner approval pending** |
-| Pinned commit | **Blocked** — the fork does not exist, and pinning is not permitted before license approval. Candidate: `d228d0850da66fcfbd3f8a0a55371b181b7cbd6c` |
+| License and redistribution evidence | Evidence gathered (LGPL-3.0 plus Apache-2.0/MIT/ISC dependencies); **Approved by owner on 2026-12-12** (LGPL-3.0, dynamic linking, source/patch publication via fork, bundled notices) |
+| Pinned commit | **Blocked** — the fork does not exist yet. License is now approved; pinning awaits fork creation and approval of the pin (decision 2). Candidate: `d228d0850da66fcfbd3f8a0a55371b181b7cbd6c` |
 | ABI probes pass | **Not run** — blocked on the pinned native build |
 | Generated drift check | **Not run** — blocked on the pinned header |
 | Native load and lifecycle smoke tests on claimed RIDs | **Not run / skipped** — no native assets; no RIDs are claimed |
@@ -78,7 +78,7 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 **Gate result: FAILED (blocked).** Phase 2 must not start.
 
 ### Decisions requiring owner approval
-1. Accept LGPL-3.0 hyperdht-cpp with dynamic linking (a separately replaceable shared library in NuGet `runtimes/<rid>/native`), source/patch publication via the public fork, and bundled notices. Note the iOS static-linking implication for later phases.
+1. ~~Accept LGPL-3.0 hyperdht-cpp~~ **APPROVED 2026-12-12.** Accept LGPL-3.0 hyperdht-cpp with dynamic linking (a separately replaceable shared library in NuGet `runtimes/<rid>/native`), source/patch publication via the public fork, and bundled notices. Note the iOS static-linking implication for later phases.
 2. Create the `InvertedTech/hyperdht-cpp` fork and approve pinning (candidate commit above) as the `native/hyperdht-cpp` submodule.
 3. libuv strategy: (a) ship shared libuv 1.51.x alongside libhyperdht, or (b) apply a fork patch that exports loop-management functions from libhyperdht.
 4. Approve ClangSharpPInvokeGenerator (MIT) as the binding generator.
