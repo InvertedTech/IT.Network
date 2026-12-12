@@ -1,0 +1,12 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Pluggable peer resolution and signed contact records. Discovery is not authentication.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IT.Identity\IT.Identity.csproj" />
+    <ProjectReference Include="..\IT.Network.Abstractions\IT.Network.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

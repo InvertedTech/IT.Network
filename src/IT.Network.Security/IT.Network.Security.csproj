@@ -1,0 +1,13 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Mandatory authenticated hybrid post-quantum secure sessions.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IT.Cryptography\IT.Cryptography.csproj" />
+    <ProjectReference Include="..\IT.Identity\IT.Identity.csproj" />
+    <ProjectReference Include="..\IT.Network.Abstractions\IT.Network.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

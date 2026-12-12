@@ -1,0 +1,11 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Post-quantum identity, device delegation, recovery and encrypted key files.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IT.Cryptography\IT.Cryptography.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,28 @@
+﻿<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="IT.Network.TestHarness.MainWindow"
+        Title="IT.Network Test Harness"
+        Width="760" Height="420">
+  <ScrollViewer>
+    <StackPanel Margin="16" Spacing="12">
+      <TextBlock Text="IT.Network Test Harness" FontSize="22" FontWeight="SemiBold" />
+
+      <Border BorderBrush="Gray" BorderThickness="1" Padding="12" CornerRadius="4">
+        <StackPanel Spacing="6">
+          <TextBlock Text="Raw HyperDHT transport (classical encryption, not PQC)" FontWeight="SemiBold" />
+          <TextBlock x:Name="RuntimeText" TextWrapping="Wrap" />
+          <TextBlock x:Name="NativeStatusText" TextWrapping="Wrap" />
+          <Button x:Name="RecheckButton" Content="Re-check native library" Click="OnRecheckClicked" />
+        </StackPanel>
+      </Border>
+
+      <Border BorderBrush="Gray" BorderThickness="1" Padding="12" CornerRadius="4">
+        <StackPanel Spacing="6">
+          <TextBlock Text="Post-quantum secure sessions" FontWeight="SemiBold" />
+          <TextBlock TextWrapping="Wrap"
+                     Text="Unavailable: identity, secure sessions, discovery, swarms, multiplexing and relay are not implemented (Phases 2–7)." />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

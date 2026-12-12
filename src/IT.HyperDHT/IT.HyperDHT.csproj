@@ -1,0 +1,12 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Idiomatic managed raw HyperDHT transport, streams and discovery. Native transport encryption is classical, not post-quantum.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IT.HyperDHT.Native\IT.HyperDHT.Native.csproj" />
+    <ProjectReference Include="..\IT.Network.Abstractions\IT.Network.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

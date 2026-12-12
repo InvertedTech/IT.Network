@@ -1,0 +1,7 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Low-level C ABI bindings for the pinned hyperdht-cpp fork, safe lifetime wrappers and native assets.</Description>
+  </PropertyGroup>
+
+</Project>

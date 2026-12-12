@@ -1,0 +1,23 @@
+<Solution>
+  <Folder Name="/apps/">
+    <Project Path="apps/IT.HyperDHT.Bootstrap/IT.HyperDHT.Bootstrap.csproj" />
+    <Project Path="apps/IT.Network.Relay/IT.Network.Relay.csproj" />
+    <Project Path="apps/IT.Network.TestHarness/IT.Network.TestHarness.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/IT.Cryptography/IT.Cryptography.csproj" />
+    <Project Path="src/IT.HyperDHT.Native/IT.HyperDHT.Native.csproj" />
+    <Project Path="src/IT.HyperDHT/IT.HyperDHT.csproj" />
+    <Project Path="src/IT.Identity/IT.Identity.csproj" />
+    <Project Path="src/IT.Network.Abstractions/IT.Network.Abstractions.csproj" />
+    <Project Path="src/IT.Network.Discovery/IT.Network.Discovery.csproj" />
+    <Project Path="src/IT.Network.Multiplexing/IT.Network.Multiplexing.csproj" />
+    <Project Path="src/IT.Network.Security/IT.Network.Security.csproj" />
+    <Project Path="src/IT.Network.Swarm/IT.Network.Swarm.csproj" />
+    <Project Path="src/IT.Network/IT.Network.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/IT.HyperDHT.Native.Tests/IT.HyperDHT.Native.Tests.csproj" />
+    <Project Path="tests/IT.Network.Architecture.Tests/IT.Network.Architecture.Tests.csproj" />
+  </Folder>
+</Solution>

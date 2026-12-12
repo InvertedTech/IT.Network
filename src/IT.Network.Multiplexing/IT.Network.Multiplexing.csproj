@@ -1,0 +1,12 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Channels, RPC and streaming over authenticated secure sessions.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IT.Network.Security\IT.Network.Security.csproj" />
+    <ProjectReference Include="..\IT.Network.Abstractions\IT.Network.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

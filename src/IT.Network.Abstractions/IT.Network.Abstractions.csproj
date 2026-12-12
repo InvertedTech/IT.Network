@@ -1,0 +1,7 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Transport-independent networking contracts.</Description>
+  </PropertyGroup>
+
+</Project>

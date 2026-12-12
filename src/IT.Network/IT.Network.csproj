@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Composition, connection orchestration, migration and recovery for the IT.Network stack.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IT.HyperDHT\IT.HyperDHT.csproj" />
+    <ProjectReference Include="..\IT.Network.Abstractions\IT.Network.Abstractions.csproj" />
+    <ProjectReference Include="..\IT.Network.Security\IT.Network.Security.csproj" />
+    <ProjectReference Include="..\IT.Network.Discovery\IT.Network.Discovery.csproj" />
+    <ProjectReference Include="..\IT.Network.Swarm\IT.Network.Swarm.csproj" />
+    <ProjectReference Include="..\IT.Network.Multiplexing\IT.Network.Multiplexing.csproj" />
+  </ItemGroup>
+
+</Project>

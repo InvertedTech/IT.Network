@@ -1,0 +1,13 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Automatic peer management over authenticated connections.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IT.Network.Discovery\IT.Network.Discovery.csproj" />
+    <ProjectReference Include="..\IT.Network.Security\IT.Network.Security.csproj" />
+    <ProjectReference Include="..\IT.Network.Abstractions\IT.Network.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>
