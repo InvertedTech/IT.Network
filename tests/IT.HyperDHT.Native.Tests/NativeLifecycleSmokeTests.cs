@@ -5,11 +5,23 @@ namespace IT.HyperDHT.Native.Tests;
 
 // Minimal lifecycle evidence: create a DHT on a caller-owned libuv loop with no bootstrap, destroy it, and
 // confirm the close callback fires and the loop closes cleanly. Uses the single shipped libuv copy.
-// Linux-only for now: the libuv import name is the Linux soname.
 public sealed unsafe class NativeLifecycleSmokeTests
 {
-    private const string LibUv = "libuv.so.1";
+    private const string LibUv = "uv";
     private static int s_closeCallbacks;
+
+    // Bind "uv" to the exact libuv file shipped next to libhyperdht so the test uses the same single copy.
+    static NativeLifecycleSmokeTests() =>
+        NativeLibrary.SetDllImportResolver(typeof(NativeLifecycleSmokeTests).Assembly, static (name, assembly, path) =>
+        {
+            if (name != LibUv)
+            {
+                return IntPtr.Zero;
+            }
+
+            var file = OperatingSystem.IsWindows() ? "uv.dll" : "libuv.so.1";
+            return NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, file));
+        });
 
     [DllImport(LibUv, CallingConvention = CallingConvention.Cdecl)]
     private static extern nuint uv_loop_size();
@@ -29,9 +41,9 @@ public sealed unsafe class NativeLifecycleSmokeTests
     [Fact]
     public void Create_destroy_cycle_closes_cleanly_on_caller_owned_loop()
     {
-        if (!OperatingSystem.IsLinux())
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
         {
-            Assert.Skip("Lifecycle smoke test is implemented for Linux only; no other RID is claimed.");
+            Assert.Skip("Lifecycle smoke test covers Linux and Windows only; no other OS is claimed.");
         }
 
         var load = HyperDhtNativeLibrary.TryLoad();
