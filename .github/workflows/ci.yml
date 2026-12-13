@@ -66,7 +66,7 @@ jobs:
           global-json-file: global.json
 
       - name: Install native build dependencies
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build pkg-config libsodium-dev clang
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build pkg-config make clang
 
       - name: Binding drift check
         run: |

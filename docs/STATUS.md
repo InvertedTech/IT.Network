@@ -71,20 +71,24 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 3. libuv: option (a) — shared libuv 1.51.x shipped next to libhyperdht (no fork patch).
 4. ClangSharpPInvokeGenerator 23.1.5 (MIT), pinned in `dotnet-tools.json`.
 5. CMake + Ninja per RID with pinned libuv submodule; vcpkg on Windows. Start with win-x64 and linux-x64 only.
+6. libsodium: link the pinned submodule (1.0.22) **statically** into libhyperdht, symbols hidden (`-Wl,--exclude-libs,ALL`).
 
-### Native work executed (linux-x64 only, WSL Ubuntu, gcc 15.2, cmake 4.2.3, libsodium 1.0.18)
+### Native work executed (linux-x64 only, WSL Ubuntu, gcc 15.2, cmake 4.2.3)
 | Check | Result |
 |---|---|
 | `native/build-linux.sh` (libuv built from pinned submodule, `libuv 1.51.0`; libhyperdht shared, Release) | Success |
-| Linkage (`native/inspect-linux.sh`) | 98 `hyperdht_*` exports; 0 `uv_*` exports from libhyperdht; NEEDED `libuv.so.1` resolved via RUNPATH `$ORIGIN` to the shipped copy |
+| Linkage (`native/inspect-linux.sh`) | 98 `hyperdht_*` exports; 0 `uv_*` and 0 `sodium_*`/`crypto_*` exports; no libsodium in NEEDED (static); NEEDED `libuv.so.1` resolved via RUNPATH `$ORIGIN` to the shipped copy |
 | Bindings generated into `src/IT.HyperDHT.Native/Generated` (all 98 functions) | Success; solution builds Release with 0 warnings/errors on win-x64 |
 | ABI probe (`native/abi-probe`) vs generated C# layouts, `AbiLayoutTests` | **Passed** on linux-x64 (sizes and field offsets of 4 structs) |
 | Lifecycle smoke (`NativeLifecycleSmokeTests`: create on caller-owned loop, destroy, close callback, `uv_loop_close`) | **Passed** on linux-x64 |
 | `native/verify-linux.sh` with `ITNET_REQUIRE_NATIVE=1` | total 4: 4 passed, 0 failed, 0 skipped |
 
+### CI
+- First push (run 49069674896) **failed**: (1) managed jobs: `rollForward: latestPatch` let CI pick a newer SDK whose implicit `Microsoft.NET.ILLink.Tasks` (10.0.16) mismatched lock files (10.0.13); fixed by pinning the SDK exactly (`rollForward: disable`). (2) native job: scripts lacked the executable bit; fixed.
+- Local note: a Windows checkout converts the submodule to CRLF, which breaks libsodium `configure` in WSL; local WSL runs use a clean LF clone of the pinned commit.
+
 ### Not executed / open
 - The generation was run on Windows against WSL headers; `native/generate-bindings.sh` and the CI drift check (new `native-linux-x64` job) have **not yet run on GitHub or on Linux**. Drift check is unverified until CI runs.
-- `libhyperdht.so` has a dynamic dependency on system `libsodium.so.23`. It is not shipped; packaging must ship libsodium or link it statically (the pinned submodule is 1.0.22). Needs a decision before packaging.
 - Isolation requirement (`use_public_bootstrap = 0` still has public fallback paths per header) is untested; needs a fork patch and isolation test.
 - Windows (vcpkg: upstream prefers static `libuv::uv_a`, which conflicts with decision 3a; needs a build tweak), macOS, ARM64: **not built, not claimed**.
 - Safe handles, dedicated loop thread, NuGet `runtimes/<rid>/native` packaging, and notices bundling are not implemented.
@@ -99,7 +103,7 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 | Generated drift check | Implemented in CI; **not yet run** |
 | Native load and lifecycle smoke tests on claimed RIDs | **Passed on linux-x64** (claimed RID: linux-x64 only) |
 
-**Gate result: PARTIAL.** Not passed until CI confirms the drift check and linux-x64 job, a win-x64 build passes, and the libsodium and isolation items above are resolved. Phase 2 must not start.
+**Gate result: PARTIAL.** Not passed until CI confirms the drift check and linux-x64 job, a win-x64 build passes, and the isolation item above is resolved. Phase 2 must not start.
 ### Next action
 Push and confirm the 
-ative-linux-x64 CI job (bindings drift check, build, ABI probe, smoke tests). Then: decide libsodium shipping (shared vs static), add the win-x64 native build, the isolation patch and test, safe handles with a dedicated loop thread, and NuGet native packaging.
+ative-linux-x64 CI job (bindings drift check, build, ABI probe, smoke tests). Then: add the win-x64 native build, the isolation patch and test, safe handles with a dedicated loop thread, and NuGet native packaging.
