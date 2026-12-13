@@ -52,5 +52,31 @@ jobs:
           path: TestResults
           if-no-files-found: warn
 
-  # Pending Phase 1 gate (docs/STATUS.md): pinned native fork build per RID, binding generation with
-  # drift detection, ABI probes and native load smoke tests with ITNET_REQUIRE_NATIVE=1.
+  native-linux-x64:
+    name: Native build, bindings drift, ABI probe and smoke tests (linux-x64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build pkg-config libsodium-dev clang
+
+      - name: Binding drift check
+        run: |
+          native/generate-bindings.sh "$RUNNER_TEMP/generated"
+          diff -r "$RUNNER_TEMP/generated" src/IT.HyperDHT.Native/Generated
+
+      - name: Native build, ABI probe and tests (ITNET_REQUIRE_NATIVE=1)
+        run: native/verify-linux.sh
+
+      - name: Linkage evidence
+        run: native/inspect-linux.sh native/artifacts/linux-x64
+
+  # Not yet implemented (docs/STATUS.md): windows-x64 native build (vcpkg), other RIDs, packaging.

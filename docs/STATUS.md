@@ -65,24 +65,41 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 - Native AOT publish (requires a platform native linker, which is not installed). Library AOT/trim analyzers ran during the build with 0 warnings — that is analyzer evidence only.
 - Native build, in-repo binding generation, drift check, ABI probes, and native load/lifecycle smoke tests on any RID.
 
+### Owner decisions (all approved 2026-12-12)
+1. LGPL-3.0 hyperdht-cpp, dynamic linking, source/patch publication via fork, bundled notices.
+2. Fork `InvertedTech/hyperdht-cpp` created; submodule `native/hyperdht-cpp` pinned to `d228d0850da66fcfbd3f8a0a55371b181b7cbd6c`.
+3. libuv: option (a) — shared libuv 1.51.x shipped next to libhyperdht (no fork patch).
+4. ClangSharpPInvokeGenerator 23.1.5 (MIT), pinned in `dotnet-tools.json`.
+5. CMake + Ninja per RID with pinned libuv submodule; vcpkg on Windows. Start with win-x64 and linux-x64 only.
+
+### Native work executed (linux-x64 only, WSL Ubuntu, gcc 15.2, cmake 4.2.3, libsodium 1.0.18)
+| Check | Result |
+|---|---|
+| `native/build-linux.sh` (libuv built from pinned submodule, `libuv 1.51.0`; libhyperdht shared, Release) | Success |
+| Linkage (`native/inspect-linux.sh`) | 98 `hyperdht_*` exports; 0 `uv_*` exports from libhyperdht; NEEDED `libuv.so.1` resolved via RUNPATH `$ORIGIN` to the shipped copy |
+| Bindings generated into `src/IT.HyperDHT.Native/Generated` (all 98 functions) | Success; solution builds Release with 0 warnings/errors on win-x64 |
+| ABI probe (`native/abi-probe`) vs generated C# layouts, `AbiLayoutTests` | **Passed** on linux-x64 (sizes and field offsets of 4 structs) |
+| Lifecycle smoke (`NativeLifecycleSmokeTests`: create on caller-owned loop, destroy, close callback, `uv_loop_close`) | **Passed** on linux-x64 |
+| `native/verify-linux.sh` with `ITNET_REQUIRE_NATIVE=1` | total 4: 4 passed, 0 failed, 0 skipped |
+
+### Not executed / open
+- The generation was run on Windows against WSL headers; `native/generate-bindings.sh` and the CI drift check (new `native-linux-x64` job) have **not yet run on GitHub or on Linux**. Drift check is unverified until CI runs.
+- `libhyperdht.so` has a dynamic dependency on system `libsodium.so.23`. It is not shipped; packaging must ship libsodium or link it statically (the pinned submodule is 1.0.22). Needs a decision before packaging.
+- Isolation requirement (`use_public_bootstrap = 0` still has public fallback paths per header) is untested; needs a fork patch and isolation test.
+- Windows (vcpkg: upstream prefers static `libuv::uv_a`, which conflicts with decision 3a; needs a build tweak), macOS, ARM64: **not built, not claimed**.
+- Safe handles, dedicated loop thread, NuGet `runtimes/<rid>/native` packaging, and notices bundling are not implemented.
+
 ### Acceptance gate
 
 | Criterion | State |
 |---|---|
-| License and redistribution evidence | Evidence gathered (LGPL-3.0 plus Apache-2.0/MIT/ISC dependencies); **Approved by owner on 2026-12-12** (LGPL-3.0, dynamic linking, source/patch publication via fork, bundled notices) |
-| Pinned commit | **Blocked** — fork created 2026-12-12 at https://github.com/InvertedTech/hyperdht-cpp (from jjacke13/hyperdht-cpp). License approved; submodule `native/hyperdht-cpp` added 2026-12-12, pinned to `d228d0850da66fcfbd3f8a0a55371b181b7cbd6c` (nested submodules not yet initialized; build is pending decisions 3-5). Candidate: `d228d0850da66fcfbd3f8a0a55371b181b7cbd6c` |
-| ABI probes pass | **Not run** — blocked on the pinned native build |
-| Generated drift check | **Not run** — blocked on the pinned header |
-| Native load and lifecycle smoke tests on claimed RIDs | **Not run / skipped** — no native assets; no RIDs are claimed |
+| License and redistribution evidence | **Approved** |
+| Pinned commit | **Done** (submodule at `d228d08…`) |
+| ABI probes pass | **Passed on linux-x64 only** |
+| Generated drift check | Implemented in CI; **not yet run** |
+| Native load and lifecycle smoke tests on claimed RIDs | **Passed on linux-x64** (claimed RID: linux-x64 only) |
 
-**Gate result: FAILED (blocked).** Phase 2 must not start.
-
-### Decisions requiring owner approval
-1. ~~Accept LGPL-3.0 hyperdht-cpp~~ **APPROVED 2026-12-12.** Accept LGPL-3.0 hyperdht-cpp with dynamic linking (a separately replaceable shared library in NuGet `runtimes/<rid>/native`), source/patch publication via the public fork, and bundled notices. Note the iOS static-linking implication for later phases.
-2. Create the `InvertedTech/hyperdht-cpp` fork and approve pinning (candidate commit above) as the `native/hyperdht-cpp` submodule.
-3. libuv strategy: (a) ship shared libuv 1.51.x alongside libhyperdht, or (b) apply a fork patch that exports loop-management functions from libhyperdht.
-4. Approve ClangSharpPInvokeGenerator (MIT) as the binding generator.
-5. Native build toolchain for CI per RID (proposal: CMake + Ninja with the upstream-pinned libuv/libsodium submodules; vcpkg on Windows, as upstream documents).
-
+**Gate result: PARTIAL.** Not passed until CI confirms the drift check and linux-x64 job, a win-x64 build passes, and the libsodium and isolation items above are resolved. Phase 2 must not start.
 ### Next action
-The owner reviews `docs/evidence/phase1-upstream-audit.md` and decides items 1–5. After approval: create the fork, add the pinned submodule, build native per RID in CI, commit generated bindings with a drift check, implement safe handles and the loop thread, add ABI probes, and run native load/lifecycle smoke tests with `ITNET_REQUIRE_NATIVE=1`.
+Push and confirm the 
+ative-linux-x64 CI job (bindings drift check, build, ABI probe, smoke tests). Then: decide libsodium shipping (shared vs static), add the win-x64 native build, the isolation patch and test, safe handles with a dedicated loop thread, and NuGet native packaging.

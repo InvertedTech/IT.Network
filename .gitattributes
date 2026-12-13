@@ -1,0 +1,2 @@
+*.sh text eol=lf
+src/IT.HyperDHT.Native/Generated/** text eol=lf

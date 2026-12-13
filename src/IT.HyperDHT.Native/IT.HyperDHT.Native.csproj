@@ -2,6 +2,15 @@
 
   <PropertyGroup>
     <Description>Low-level C ABI bindings for the pinned hyperdht-cpp fork, safe lifetime wrappers and native assets.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <!-- Locally or CI-built native assets (native/build-*.sh) are copied next to the assembly for tests. Not packaged yet. -->
+  <PropertyGroup>
+    <NativeAssetsDir>$(MSBuildThisFileDirectory)..\..\native\artifacts\$(NETCoreSdkRuntimeIdentifier)\</NativeAssetsDir>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(NativeAssetsDir)')">
+    <None Include="$(NativeAssetsDir)*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
 
 </Project>
