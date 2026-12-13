@@ -95,7 +95,7 @@ Write-Host "hyperdht.dll dependencies: $($deps -join ', ')"
 Write-Host "hyperdht_* exports: $hyperdhtExports; uv_/sodium_/crypto_ exports (must be 0): $foreignExports"
 if ($deps -notcontains 'uv.dll') { throw 'hyperdht.dll does not import the shared uv.dll.' }
 if ($deps | Where-Object { $_ -match 'sodium' }) { throw 'hyperdht.dll must not depend on a shared libsodium.' }
-if ($hyperdhtExports -ne 99 -or $foreignExports -ne 0) { throw 'Unexpected hyperdht.dll export table.' }
+if ($hyperdhtExports -ne 100 -or $foreignExports -ne 0) { throw 'Unexpected hyperdht.dll export table.' }
 Write-Host 'libuv 1.51.x (shared), libsodium 1.0.22 (static)'
 Get-ChildItem $OutputDir | Format-Table Name, Length
 
@@ -112,6 +112,7 @@ if ($Verify) {
     Push-Location $root
     try {
         Invoke-Checked dotnet @('test', '--project', 'tests/IT.HyperDHT.Native.Tests', '-c', 'Release')
+        Invoke-Checked dotnet @('test', '--project', 'tests/IT.HyperDHT.Tests', '-c', 'Release')
     }
     finally {
         Pop-Location
