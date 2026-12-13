@@ -6,6 +6,8 @@
 //   node oracle.js <package-dir> <bootstrap-port> <command> [args...]
 //
 // <package-dir> is one of the pinned hyperdht-<version> directories (installed with `npm ci --ignore-scripts`).
+// ITNET_ORACLE_HOST (bind address) and ITNET_ORACLE_BOOTSTRAP_HOST default to 127.0.0.1 and ITNET_ORACLE_FIREWALLED to
+// true; the container bootstrap test (native/docker-bootstrap-test.sh) overrides them.
 // Commands:
 //   server <seed-hex>                      echo every connection; runs until stdin closes
 //   client <public-key-hex> <bytes>        connect, send <bytes> deterministic bytes, verify the echo, then end
@@ -34,7 +36,10 @@ function payload (length) {
 }
 
 async function main () {
-  const dht = new DHT({ host: '127.0.0.1', bootstrap: [{ host: '127.0.0.1', port: Number(bootstrapPort) }] })
+  const host = process.env.ITNET_ORACLE_HOST || '127.0.0.1'
+  const bootstrapHost = process.env.ITNET_ORACLE_BOOTSTRAP_HOST || '127.0.0.1'
+  const firewalled = process.env.ITNET_ORACLE_FIREWALLED !== 'false'
+  const dht = new DHT({ host, firewalled, bootstrap: [{ host: bootstrapHost, port: Number(bootstrapPort) }] })
   await dht.ready()
   emit({ event: 'ready', version, publicKey: hex(dht.defaultKeyPair.publicKey) })
 
