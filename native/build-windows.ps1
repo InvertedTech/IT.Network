@@ -77,6 +77,8 @@ Invoke-Checked cmake @(
     '-S', $src, '-B', $build, '-G', 'Ninja',
     '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_SHARED_LIBS=ON', '-DHYPERDHT_BUILD_TESTS=OFF',
     "-DCMAKE_C_COMPILER=$clangCl", "-DCMAKE_CXX_COMPILER=$clangCl",
+    # libudx passes int* to Winsock setsockopt(const char*); Clang 20+ errors where MSVC cl only warns (C4133).
+    '-DCMAKE_C_FLAGS_INIT=-Wno-error=incompatible-pointer-types',
     "-DCMAKE_TOOLCHAIN_FILE=$(Join-Path $vcpkgRoot 'scripts\buildsystems\vcpkg.cmake')",
     "-DVCPKG_TARGET_TRIPLET=$triplet", "-DVCPKG_INSTALLED_DIR=$installed", '-DVCPKG_MANIFEST_MODE=OFF')
 Invoke-Checked cmake @('--build', $build)
