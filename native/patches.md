@@ -13,6 +13,7 @@ listed here.
 | `12b3ccf` | Tests only. Cancel tests (`CAPI.QueryCancel*`, `CAPI.QueryDoubleCancelIsNoop`, `CAPI.QueryFreeDetachesCallbackOnLateDone`, `CFindPeerTarget.BadInputsAndCancellation`) now use a silent loopback seed (`test/silent_seed.hpp`). `DhtOps.FindPeerRandomKey` now opts in to public bootstrap explicitly. | These tests depended on the removed public fallback to keep a query in flight, which meant "unit" tests sent traffic to the public DHT. |
 | `4a13254` | `Server::listen` fires `listening` from a new one-shot `Announcer::on_first_update` hook, after the first announce cycle (walk and commits) has settled, instead of synchronously inside `listen()`. `Announcer::start` arms its timers before the first update so a synchronous hook may close the server. Test: `CAPI.ServerListeningWaitsForFirstAnnounceCycle`. | JS parity: `server.listen` awaits `announcer.start()` before emitting `listening`. Without it, a client that looked the server up right after `listening` got "peer not found" (observed in the local testnet isolation probe). The `hyperdht.h` doc already promised this behaviour. |
 | `1fb13d1` | `holepunch::local_addresses(port, bind_host)`: a socket bound to `127.0.0.1` advertises only `127.0.0.1`. DHT bind, `local_addresses_now` and the connect LAN shortcut pass the socket's bind host. Test: `HyperDHT.LoopbackBindAdvertisesOnlyLoopback`. | JS parity (`holepuncher.js` `localAddresses`). Before the fix, a loopback-only testnet advertised the machine's interface addresses, and holepunch probes went to them. |
+| `47e6ee9` | New C API `hyperdht_stream_destroy(stream)` wrapping `SecretStreamDuplex::destroy`. `on_close` fires exactly once, possibly synchronously, and the handle is freed. Test: `CAPI.StreamDestroyAbortsBothSides`. | JS parity (`stream.destroy()`). `hyperdht_stream_close` is a graceful end that waits for the peer, so a host could not deterministically abort a stream to an unresponsive peer (needed for managed `Dispose` and cancellation). |
 
 ## Verification (2026-12-13, WSL Ubuntu, GCC 15.2, pinned libuv 1.51.0)
 
@@ -29,3 +30,4 @@ listed here.
 - `native/isolation-test.sh` (strace of every UDP send):
   - Patched: 0 non-loopback destinations in all scenarios. The testnet echo succeeds.
   - Unpatched `d228d08` (negative control): 656 non-loopback destinations (no-seed) and 672 (silent-seed).
+- At `47e6ee9`: 1178 tests, the same 6 environmental failures; `CAPI.StreamDestroyAbortsBothSides` passes. `native/verify-linux.sh`: 100 `hyperdht_*` exports.

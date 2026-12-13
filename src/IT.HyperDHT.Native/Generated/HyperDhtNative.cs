@@ -114,6 +114,9 @@ namespace IT.HyperDHT.Native.Interop
         public static extern void hyperdht_stream_close([NativeTypeName("hyperdht_stream_t *")] hyperdht_stream_s* stream);
 
         [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void hyperdht_stream_destroy([NativeTypeName("hyperdht_stream_t *")] hyperdht_stream_s* stream);
+
+        [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern int hyperdht_stream_is_open([NativeTypeName("const hyperdht_stream_t *")] hyperdht_stream_s* stream);
 
         [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
