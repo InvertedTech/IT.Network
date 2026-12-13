@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="IT.HyperDHT.Native.Tests" />
+    <InternalsVisibleTo Include="IT.HyperDHT" />
   </ItemGroup>
 
 </Project>

@@ -48,4 +48,11 @@ public sealed class HyperDhtNativeException : Exception
 
     internal static HyperDhtNativeException Failed(string operation, string reason) =>
         new(operation, 0, $"{operation} failed: {reason}");
+
+    /// <summary>A raw libuv status returned through the hyperdht C API (for example <c>hyperdht_bind</c>).</summary>
+    internal static unsafe HyperDhtNativeException FromSystem(string operation, int errorCode)
+    {
+        var text = Marshal.PtrToStringUTF8((nint)HyperDhtNative.hyperdht_system_strerror(errorCode)) ?? "unknown error";
+        return new HyperDhtNativeException(operation, errorCode, $"{operation} failed ({errorCode}): {text}");
+    }
 }
