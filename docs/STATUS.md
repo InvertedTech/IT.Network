@@ -72,6 +72,8 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 4. ClangSharpPInvokeGenerator 23.1.5 (MIT), pinned in `dotnet-tools.json`.
 5. CMake + Ninja per RID with pinned libuv submodule; vcpkg on Windows. Start with win-x64 and linux-x64 only.
 6. libsodium: link the pinned submodule (1.0.22) **statically** into libhyperdht, symbols hidden (`-Wl,--exclude-libs,ALL`).
+7. Windows dependencies via vcpkg pinned to `d07e37a8b507a250a09696253b41e1a82df0240e` with overrides libuv 1.51.0 (shared) and libsodium 1.0.22 (static), custom triplet `x64-windows-itnet` (dynamic CRT, release only).
+8. Windows compiler: clang-cl (libudx uses GNU `?:`; no source patch). `-Wno-error=incompatible-pointer-types` for C only, matching MSVC's warning level for libudx's Winsock `setsockopt` casts.
 
 ### Native work executed (linux-x64 only, WSL Ubuntu, gcc 15.2, cmake 4.2.3)
 | Check | Result |
@@ -87,11 +89,15 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 - First push (run 49069674896) **failed**: (1) managed jobs: `rollForward: latestPatch` let CI pick a newer SDK whose implicit `Microsoft.NET.ILLink.Tasks` (10.0.16) mismatched lock files (10.0.13); fixed by pinning the SDK exactly (`rollForward: disable`). (2) native job: scripts lacked the executable bit; fixed.
 - Run 49069674896 follow-up 49070066379: managed jobs all passed; native drift check flagged only the hand-written `Generated/.editorconfig` (generated code identical); excluded from the diff.
 - **Run 49070220531: all 5 jobs passed.** Managed build/test on ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15 (native tests skip there; no RID claimed). `native-linux-x64`: drift check clean; `libuv 1.51.0, libsodium 1.0.22 (static)`; `ITNET_REQUIRE_NATIVE=1` total 4, 4 passed, 0 skipped; 98 `hyperdht_*`, 0 `uv_*`, 0 `sodium_*` exports.
+- Runs 49070967507/49071263504: win-x64 job iterations (Clang 20 error on libudx Winsock casts -> downgraded to warning; lifecycle test was still Linux-only and skipped -> fixed).
+- **Run 49071630068: all 6 jobs passed.** `native-win-x64` (windows-2025, VS 18 clang-cl): `hyperdht.dll` imports `uv.dll` (shipped), no libsodium DLL; 98 `hyperdht_*` exports, 0 `uv_`/`sodium_`/`crypto_`; `ITNET_REQUIRE_NATIVE=1` total 4, 4 passed, 0 skipped (ABI probe compiled with clang-cl). `native-linux-x64`: total 4, 4 passed, 0 skipped; drift check clean.
 - Local note: a Windows checkout converts the submodule to CRLF, which breaks libsodium `configure` in WSL; local WSL runs use a clean LF clone of the pinned commit.
 
 ### Not executed / open
 - Isolation requirement (`use_public_bootstrap = 0` still has public fallback paths per header) is untested; needs a fork patch and isolation test.
-- Windows (vcpkg: upstream prefers static `libuv::uv_a`, which conflicts with decision 3a; needs a build tweak), macOS, ARM64: **not built, not claimed**.
+- win-x64 native build verified in CI only; not run on this workstation (no Visual Studio installed).
+- `hyperdht.dll` and `uv.dll` depend on the MSVC runtime (`MSVCP140`, `VCRUNTIME140`, `VCRUNTIME140_1`). Packaging must document the VC++ Redistributable requirement or ship the runtime app-local; decide before packaging.
+- macOS, ARM64 and other RIDs: **not built, not claimed**.
 - Safe handles, dedicated loop thread, NuGet `runtimes/<rid>/native` packaging, and notices bundling are not implemented.
 
 ### Acceptance gate
@@ -100,10 +106,11 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 |---|---|
 | License and redistribution evidence | **Approved** |
 | Pinned commit | **Done** (submodule at `d228d08…`) |
-| ABI probes pass | **Passed on linux-x64 only** |
+| ABI probes pass | **Passed on linux-x64 and win-x64** (CI run 49071630068) |
 | Generated drift check | **Passed in CI** (run 49070220531) |
-| Native load and lifecycle smoke tests on claimed RIDs | **Passed on linux-x64** (claimed RID: linux-x64 only) |
+| Native load and lifecycle smoke tests on claimed RIDs | **Passed on linux-x64 and win-x64** (claimed RIDs: these two only) |
 
-**Gate result: PARTIAL.** Not passed until a win-x64 native build passes and the isolation item above is resolved. Phase 2 must not start.
+**Gate result: PARTIAL.** All native criteria pass for linux-x64 and win-x64. Not passed until the isolation item above is resolved. Phase 2 must not start.
+
 ### Next action
-Add the win-x64 native build (shared libuv, static libsodium), the isolation patch and test, safe handles with a dedicated loop thread, and NuGet native packaging.
+Resolve the isolation item (fork patch and isolation test), then safe handles with a dedicated loop thread, and NuGet native packaging.
