@@ -3,12 +3,11 @@
 | Phase | State | Evidence |
 |---|---|---|
 | 1 Native foundation | **Gate passed** (linux-x64, win-x64; CI run 49078640539) | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
-| 2 Raw HyperDHT transport | **In progress** | See Phase 2 below |
+| 2 Raw HyperDHT transport | **Gate assessed; awaiting owner decisions** | See Phase 2 gate assessment below |
 | 3–8 | Pending | None |
 
 ## Open gates
-- Phase 2: isolation fork patch and syscall-traced isolation test pass (fork `itnet` `1fb13d1`); managed API, interop, Docker and harness work remain.
-- JS interoperability: upstream targets hyperdht 6.29.1; TeamShare baseline 6.37.0 unverified.
+- Phase 2 gate: decision 12 (Abstractions deferral), win-x64 clean-machine load (VC++ runtime packaging) and real NAT evidence (currently pending). See the Phase 2 gate assessment.
 - Reviewed secure protocol and PQC provider selection.
 - Canonical key encodings, mnemonic format, root entropy and encrypted file format.
 - Rekey thresholds and supported runtime matrix.
@@ -131,7 +130,7 @@ Phase 2, starting with the isolation fork patch (decision 9) in `InvertedTech/hy
 
 ---
 
-## Phase 2: Raw HyperDHT transport (in progress)
+## Phase 2: Raw HyperDHT transport (gate assessed, awaiting owner decisions)
 
 ### Fork patch: network isolation and bootstrapper API (2026-12-13, executed)
 - The submodule now tracks branch `itnet` (`.gitmodules`) of InvertedTech/hyperdht-cpp at `12b3ccf`, based on upstream `d228d08`.
@@ -218,5 +217,100 @@ The first local-testnet run of the isolation probe failed, which exposed two ups
     - The accept backlog defaults to 64.
 16. Cancelling a connect abandons the wait; a stream that arrives later is aborted. Announce, unannounce and puts cannot be cancelled natively, so cancellation only stops waiting for them.
 
+### JS interoperability (2026-12-14, executed)
+- Node.js is used only as a test oracle. Pinned packages are in `tests/interop/hyperdht-6.29.1` and `tests/interop/hyperdht-6.37.0`, each with a `package-lock.json`, installed with `npm ci --ignore-scripts`. The driver is `tests/interop/oracle.js`.
+- `tests/IT.HyperDHT.Tests/JsInteropTests.cs` runs 3 theories for each version, so 6 tests. Each uses an isolated loopback testnet whose bootstrapper is a C# node:
+  - `CSharp_client_connects_to_JS_server`: 1 MiB + 17 bytes echoed. The JS side checks the length, SHA-256, the remote public key and the handshake hash.
+  - `JS_client_connects_to_CSharp_server`: the reverse direction.
+  - `Records_and_announcements_interoperate`: C# immutable put read by JS, JS-signed mutable put read by C# (signature verified natively), and announce/lookup in both directions.
+- The oracle tests skip when Node.js or the pinned packages are missing. `ITNET_REQUIRE_INTEROP=1` makes that a failure, and both CI native jobs set it.
+- CI run 49167125909 (`8d7fe48`) passed all 6 jobs. `IT.HyperDHT.Tests` ran 27/27 with 0 skipped on both linux-x64 and win-x64, and `IT.HyperDHT.Native.Tests` ran 16/16.
+- This resolves the 6.37.0 (TeamShare baseline) question for these scenarios: both versions interoperate in both directions.
+
+### Clean consumer native load (2026-12-14, executed)
+- Packing is opt-in (`-p:IsPackable=true`). `IT.HyperDHT.Native` carries `runtimes/<rid>/native/` assets. Test packages use the version `0.0.0-consumertest` and are never published.
+- `tests/consumer` is a standalone app that references only the packages. It loads the native library through normal NuGet resolution and exchanges bytes between two nodes on a loopback testnet.
+- `native/consumer-test.sh` (linux-x64) restores, runs and publishes the consumer inside a digest-pinned .NET SDK container (Ubuntu 24.04, glibc 2.39). The script checks that the container has no gcc/cc/c++/clang/cmake/make/node/npm.
+  - CI run 49169330209: `dotnet run` and the RID-specific `publish` both printed `nativeLoaded=True` and `consumer ok: 27 bytes over an encrypted HyperDHT stream`, followed by `consumer test passed`.
+  - The step still failed, because its EXIT-trap cleanup could not delete files the root container wrote. Fixed in `d3f19c5` by running the container as the invoking uid:gid with `HOME=/tmp`.
+- `native/consumer-test.ps1` (win-x64) passed in CI run 49169330209. **This is not a clean-machine test:** the runner has the MSVC runtime, so a clean Windows load depends on the open VC++ runtime decision.
+
+### Docker bootstrap service (2026-12-14, executed)
+- `apps/IT.HyperDHT.Bootstrap` now runs a real `hyperdht_create_bootstrapper` node in place of the Phase 1 placeholder. Usage is in `apps/IT.HyperDHT.Bootstrap/README.md`.
+  - Configuration: arguments override environment variables (`--host`/`ITNET_BOOTSTRAP_HOST`, `--port`, `--health-file`, `--log-format simple|json`). The host must be a non-wildcard IPv4 literal.
+  - The heartbeat file is written atomically every 10 s after a state probe. `--healthcheck` fails when the heartbeat is older than 30 s.
+  - SIGTERM and SIGINT shut down gracefully.
+  - Exit codes: 0 clean, 1 unhealthy, 64 usage, 70 runtime failure (including native library unavailable).
+- `apps/IT.HyperDHT.Bootstrap/Dockerfile` has three digest-pinned stages:
+  1. Ubuntu 24.04 native build with `native/build-linux.sh`.
+  2. SDK 10.0.402 locked restore and publish.
+  3. `runtime:10.0-noble`, running as non-root `$APP_UID` with a HEALTHCHECK.
+  - Both CRLF sources and a missing submodule fail the build.
+  - No license label is set until the original-code license is decided.
+- Windows smoke tests passed: `--help` exits 0; a bad host, bad port or unknown argument exits 64; `--healthcheck` with a missing file exits 1; a missing native library exits 70.
+- `native/docker-bootstrap-test.sh`:
+  - Builds the image and starts it on a user-defined bridge (10.231.37.0/24) with a fixed IP, then waits for `healthy`.
+  - Checks the runtime uid, and that the runtime image contains no compiler and no SDK.
+  - Runs a JS 6.37.0 server and a JS 6.29.1 client in `node:24.21.0-bookworm-slim` containers (digest-pinned). They exchange a verified 64 KiB echo through the bootstrap.
+  - Finally checks that SIGTERM gives exit 0.
+  - Passed twice in WSL Ubuntu with Docker Desktop. It is added to the CI linux-x64 job.
+- **Deviation:**
+  - The C++ bootstrapper binds the advertised host, while JS binds 0.0.0.0.
+  - Docker therefore needs host networking or a fixed IP on a user-defined network.
+  - Port publishing through Docker NAT is documented as unsupported and untested.
+- **Finding (NAT traversal, not caused by the bootstrap):**
+  - On a flat Docker bridge, JS peers that declare themselves firewalled (the default) complete the handshake through the relay path, but the data stream then times out; tcpdump showed the server receiving data packets and never acking.
+  - The result is the same with a pure-JS bootstrapper, extra DHT nodes, same-version peers and small payloads.
+  - The container test therefore runs the oracle peers with `firewalled: false`, since they are directly reachable on the bridge.
+  - The firewalled holepunch path is left for real NAT testing.
+
+### Avalonia harness controls (2026-12-14, executed)
+- `apps/IT.Network.TestHarness/RawNodeSession.cs` with `MainWindow` provides these controls from docs/05-harness.md for the raw layer:
+  - Node start/stop and Local/Private/Public network selection. Local runs an in-process loopback bootstrapper; Private takes a custom IPv4 bootstrap list; Public is explicit.
+  - Key generation, and seed import through a password box. The hex input is wiped and never logged.
+  - Public ID display, listen, connect/disconnect, and UTF-8 send/receive (invalid UTF-8 is shown as hex).
+  - A peer list with real byte counters.
+  - Node state, polled every 2 s with a 5 s timeout.
+- Connections are labelled **classical, NOT post-quantum**, and PQC is shown as unavailable (Phases 3–7). Unexposed metrics (routing statistics, latency, NAT results) show "unavailable".
+- Operations run one at a time with a Cancel button, failures are logged as they occur, and the session is disposed when the window closes.
+- Not yet provided: file/stream transfer, swarm, relay, throughput, diagnostic export, and the headless CLI runner.
+- `tests/IT.Network.TestHarness.Tests` (10 tests):
+  - Bootstrap parsing accepts IPv4 endpoints and rejects hostnames, IPv6, port 0 and short addresses.
+  - Invalid seed and operation-order errors are reported.
+  - End-to-end native test: a Local session listens with an imported seed; a Private session connects through its bootstrapper and receives a message. The test checks byte counters and disconnect propagation, and that the seed never appears in any log line.
+- Results:
+  - WSL Ubuntu, linux-x64, `ITNET_REQUIRE_NATIVE=1`: 5 consecutive runs, 10/10 each, 0 skipped.
+  - Windows without native: 9 passed, 1 skipped.
+  - Both native verify scripts now run this project.
+- UI smoke test: `IT.Network.TestHarness.exe` (Release, win-x64) ran for 8 s, responding, title "IT.Network Test Harness".
+- `dotnet test --solution IT.Network.slnx -c Release` on Windows: 57 total, 24 passed, 33 skipped (native-gated), 0 failed.
+
+### CI evidence for `d3f19c5` (run 49170011645: all 6 jobs passed)
+- Both linux-x64 and win-x64, with `ITNET_REQUIRE_NATIVE=1` and `ITNET_REQUIRE_INTEROP=1`, each reported 0 skipped:
+  - `IT.HyperDHT.Native.Tests`: 16/16.
+  - `IT.HyperDHT.Tests`: 27/27, including the JS interop tests.
+  - `IT.Network.TestHarness.Tests`: 10/10.
+- linux-x64:
+  - The clean consumer test passed, including cleanup.
+  - The bootstrap container test passed: the image reached `healthy`, and the JS peers exchanged data through the bootstrap.
+  - The isolation test passed.
+- win-x64: the package-layout consumer test passed.
+- The managed jobs passed on ubuntu-24.04 x64/arm64, windows-2025 and macos-15.
+
+### Phase 2 gate assessment (2026-12-14)
+| Criterion | State | Evidence |
+|---|---|---|
+| Two C# nodes exchange bytes | **Met** (linux-x64, win-x64) | `Streams_carry_bytes_both_ways_and_close_gracefully` (4 MB); consumer; harness end-to-end |
+| JS interop both ways, pinned versions | **Met** for 6.29.1 and 6.37.0 | CI run 49167125909, 27/27 on both RIDs |
+| Cancellation/disposal tests | **Met** | `Query_cancellation_reaches_the_native_query`, `Disposing_a_node_fails_pending_work_and_closes_streams`, `Disposing_a_stream_aborts_the_peer`; harness disconnect propagation. Connect cancellation (decision 16) has no dedicated test |
+| Isolated network test | **Met** (linux-x64) | strace isolation test in CI, plus a negative control against unpatched upstream |
+| Clean consumer native load | **Met for linux-x64**; **win-x64 pending** | Toolchain-free container (above). win-x64 is a package-layout test only until the VC++ runtime decision |
+| Real NAT evidence or pending status | **Pending** | No real-NAT/CGNAT/cellular run. The flat-bridge firewalled finding (above) is to be investigated in that work |
+
+**Gate result: not yet passed. Blocked on owner decisions:**
+1. Decision 12: defer `IT.Network.Abstractions` transport contracts until after the raw gate.
+2. Whether win-x64 clean-machine load may stay pending until the VC++ runtime packaging decision (docs/06-release.md), or must be resolved now.
+3. Whether a recorded **pending** NAT status satisfies this gate (the phase text allows "pending status"), with real-NAT testing scheduled as separate opt-in Internet tests.
+
 ### Next action
-JS interop tests (Node.js hyperdht 6.29.1 and 6.37.0 as a test oracle only), a clean-consumer native load test, the Docker bootstrap service, the harness controls, then the Phase 2 gate assessment.
+Owner review of the three items above. Do not start Phase 3 until the Phase 2 gate is accepted.
