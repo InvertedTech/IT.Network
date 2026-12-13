@@ -70,7 +70,7 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 | Criterion | State |
 |---|---|
 | License and redistribution evidence | Evidence gathered (LGPL-3.0 plus Apache-2.0/MIT/ISC dependencies); **Approved by owner on 2026-12-12** (LGPL-3.0, dynamic linking, source/patch publication via fork, bundled notices) |
-| Pinned commit | **Blocked** — fork created 2026-12-12 at https://github.com/InvertedTech/hyperdht-cpp (from jjacke13/hyperdht-cpp). License approved; submodule pin awaits explicit approval of the commit (decision 2). Candidate: `d228d0850da66fcfbd3f8a0a55371b181b7cbd6c` |
+| Pinned commit | **Blocked** — fork created 2026-12-12 at https://github.com/InvertedTech/hyperdht-cpp (from jjacke13/hyperdht-cpp). License approved; submodule `native/hyperdht-cpp` added 2026-12-12, pinned to `d228d0850da66fcfbd3f8a0a55371b181b7cbd6c` (nested submodules not yet initialized; build is pending decisions 3-5). Candidate: `d228d0850da66fcfbd3f8a0a55371b181b7cbd6c` |
 | ABI probes pass | **Not run** — blocked on the pinned native build |
 | Generated drift check | **Not run** — blocked on the pinned header |
 | Native load and lifecycle smoke tests on claimed RIDs | **Not run / skipped** — no native assets; no RIDs are claimed |
