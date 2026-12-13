@@ -85,10 +85,11 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 
 ### CI
 - First push (run 49069674896) **failed**: (1) managed jobs: `rollForward: latestPatch` let CI pick a newer SDK whose implicit `Microsoft.NET.ILLink.Tasks` (10.0.16) mismatched lock files (10.0.13); fixed by pinning the SDK exactly (`rollForward: disable`). (2) native job: scripts lacked the executable bit; fixed.
+- Run 49069674896 follow-up 49070066379: managed jobs all passed; native drift check flagged only the hand-written `Generated/.editorconfig` (generated code identical); excluded from the diff.
+- **Run 49070220531: all 5 jobs passed.** Managed build/test on ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15 (native tests skip there; no RID claimed). `native-linux-x64`: drift check clean; `libuv 1.51.0, libsodium 1.0.22 (static)`; `ITNET_REQUIRE_NATIVE=1` total 4, 4 passed, 0 skipped; 98 `hyperdht_*`, 0 `uv_*`, 0 `sodium_*` exports.
 - Local note: a Windows checkout converts the submodule to CRLF, which breaks libsodium `configure` in WSL; local WSL runs use a clean LF clone of the pinned commit.
 
 ### Not executed / open
-- The generation was run on Windows against WSL headers; `native/generate-bindings.sh` and the CI drift check (new `native-linux-x64` job) have **not yet run on GitHub or on Linux**. Drift check is unverified until CI runs.
 - Isolation requirement (`use_public_bootstrap = 0` still has public fallback paths per header) is untested; needs a fork patch and isolation test.
 - Windows (vcpkg: upstream prefers static `libuv::uv_a`, which conflicts with decision 3a; needs a build tweak), macOS, ARM64: **not built, not claimed**.
 - Safe handles, dedicated loop thread, NuGet `runtimes/<rid>/native` packaging, and notices bundling are not implemented.
@@ -100,10 +101,9 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 | License and redistribution evidence | **Approved** |
 | Pinned commit | **Done** (submodule at `d228d08…`) |
 | ABI probes pass | **Passed on linux-x64 only** |
-| Generated drift check | Implemented in CI; **not yet run** |
+| Generated drift check | **Passed in CI** (run 49070220531) |
 | Native load and lifecycle smoke tests on claimed RIDs | **Passed on linux-x64** (claimed RID: linux-x64 only) |
 
-**Gate result: PARTIAL.** Not passed until CI confirms the drift check and linux-x64 job, a win-x64 build passes, and the isolation item above is resolved. Phase 2 must not start.
+**Gate result: PARTIAL.** Not passed until a win-x64 native build passes and the isolation item above is resolved. Phase 2 must not start.
 ### Next action
-Push and confirm the 
-ative-linux-x64 CI job (bindings drift check, build, ABI probe, smoke tests). Then: add the win-x64 native build, the isolation patch and test, safe handles with a dedicated loop thread, and NuGet native packaging.
+Add the win-x64 native build (shared libuv, static libsodium), the isolation patch and test, safe handles with a dedicated loop thread, and NuGet native packaging.
