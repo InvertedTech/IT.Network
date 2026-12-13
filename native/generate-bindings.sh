@@ -11,7 +11,8 @@ header="native/hyperdht-cpp/include/hyperdht/hyperdht.h"
 
 cd "$root"
 dotnet tool restore
-rm -rf "$out"
+mkdir -p "$out"
+rm -f "$out"/*.cs
 dotnet tool run ClangSharpPInvokeGenerator -- \
   -f "$header" -x c -n IT.HyperDHT.Native.Interop -l hyperdht -m HyperDhtNative \
   -o "$out" -c file=multi codegen=latest --traverse "$header" \

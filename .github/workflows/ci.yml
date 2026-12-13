@@ -71,7 +71,7 @@ jobs:
       - name: Binding drift check
         run: |
           native/generate-bindings.sh "$RUNNER_TEMP/generated"
-          diff -r "$RUNNER_TEMP/generated" src/IT.HyperDHT.Native/Generated
+          diff -r -x .editorconfig "$RUNNER_TEMP/generated" src/IT.HyperDHT.Native/Generated
 
       - name: Native build, ABI probe and tests (ITNET_REQUIRE_NATIVE=1)
         run: native/verify-linux.sh
