@@ -79,4 +79,22 @@ jobs:
       - name: Linkage evidence
         run: native/inspect-linux.sh native/artifacts/linux-x64
 
-  # Not yet implemented (docs/STATUS.md): windows-x64 native build (vcpkg), other RIDs, packaging.
+  native-win-x64:
+    name: Native build, ABI probe and smoke tests (win-x64)
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # vcpkg pinned via native/vcpkg/vcpkg.json; libhyperdht built with clang-cl; ITNET_REQUIRE_NATIVE=1.
+      - name: Native build, linkage checks, ABI probe and tests
+        shell: pwsh
+        run: native/build-windows.ps1 -Verify -WorkDir "$env:RUNNER_TEMP/native-work"
+
+  # Not yet implemented (docs/STATUS.md): other RIDs, packaging.

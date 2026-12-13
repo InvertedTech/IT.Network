@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "it-network-native",
+  "version": "0.0.0",
+  "description": "Pinned Windows native dependencies for libhyperdht (shared libuv, static libsodium).",
+  "dependencies": [
+    "libuv",
+    "libsodium"
+  ],
+  "builtin-baseline": "d07e37a8b507a250a09696253b41e1a82df0240e",
+  "overrides": [
+    { "name": "libuv", "version": "1.51.0" },
+    { "name": "libsodium", "version": "1.0.22", "port-version": 1 }
+  ]
+}
