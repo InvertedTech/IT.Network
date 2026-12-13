@@ -74,6 +74,7 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 6. libsodium: link the pinned submodule (1.0.22) **statically** into libhyperdht, symbols hidden (`-Wl,--exclude-libs,ALL`).
 7. Windows dependencies via vcpkg pinned to `d07e37a8b507a250a09696253b41e1a82df0240e` with overrides libuv 1.51.0 (shared) and libsodium 1.0.22 (static), custom triplet `x64-windows-itnet` (dynamic CRT, release only).
 8. Windows compiler: clang-cl (libudx uses GNU `?:`; no source patch). `-Wno-error=incompatible-pointer-types` for C only, matching MSVC's warning level for libudx's Winsock `setsockopt` casts.
+9. Isolation fix is tracked as Phase 2 work (user decision).
 
 ### Native work executed (linux-x64 only, WSL Ubuntu, gcc 15.2, cmake 4.2.3)
 | Check | Result |
@@ -94,7 +95,7 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 - Local note: a Windows checkout converts the submodule to CRLF, which breaks libsodium `configure` in WSL; local WSL runs use a clean LF clone of the pinned commit.
 
 ### Not executed / open
-- Isolation requirement (`use_public_bootstrap = 0` still has public fallback paths per header) is untested; needs a fork patch and isolation test.
+- Isolation (owner decision 9: Phase 2 item, not a Phase 1 gate criterion, per `docs/phases/02.md`). Confirmed leak paths at the pinned commit: `src/dht_ops.cpp:32` `add_default_bootstrap` adds the 3 public nodes to 8 query types when the routing table is empty, ignoring `use_public_bootstrap=0` and custom nodes; `src/holepunch.cpp:1418` NAT sampling pings public nodes when the table is sparse. Needs a fork patch and an isolation test.
 - win-x64 native build verified in CI only; not run on this workstation (no Visual Studio installed).
 - `hyperdht.dll` and `uv.dll` depend on the MSVC runtime (`MSVCP140`, `VCRUNTIME140`, `VCRUNTIME140_1`). Packaging must document the VC++ Redistributable requirement or ship the runtime app-local; decide before packaging.
 - macOS, ARM64 and other RIDs: **not built, not claimed**.
@@ -110,7 +111,7 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 | Generated drift check | **Passed in CI** (run 49070220531) |
 | Native load and lifecycle smoke tests on claimed RIDs | **Passed on linux-x64 and win-x64** (claimed RIDs: these two only) |
 
-**Gate result: PARTIAL.** All native criteria pass for linux-x64 and win-x64. Not passed until the isolation item above is resolved. Phase 2 must not start.
+**Gate result: PARTIAL.** All listed gate criteria pass for linux-x64 and win-x64. Phase 1 work still requires safe handles (with a dedicated loop thread) and their tests before closing. Phase 2 must not start.
 
 ### Next action
-Resolve the isolation item (fork patch and isolation test), then safe handles with a dedicated loop thread, and NuGet native packaging.
+Safe handles with a dedicated loop thread, and NuGet native packaging.
