@@ -13,4 +13,8 @@
     <None Include="$(NativeAssetsDir)*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="IT.HyperDHT.Native.Tests" />
+  </ItemGroup>
+
 </Project>
