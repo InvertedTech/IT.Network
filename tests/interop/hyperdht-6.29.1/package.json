@@ -1,0 +1,9 @@
+{
+  "name": "itnet-interop-hyperdht-6-29-1",
+  "private": true,
+  "description": "Test-only JS oracle for IT.HyperDHT interoperability tests. Not shipped.",
+  "license": "MIT",
+  "dependencies": {
+    "hyperdht": "6.29.1"
+  }
+}
