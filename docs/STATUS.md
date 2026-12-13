@@ -2,13 +2,12 @@
 
 | Phase | State | Evidence |
 |---|---|---|
-| 1 Native foundation | **Blocked at acceptance gate** — scaffold complete; upstream license/fork approval required | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
-| 2–8 | Pending (not started; Phase 1 gate not passed) | None |
+| 1 Native foundation | **Gate passed** (linux-x64, win-x64; CI run 49078640539) | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
+| 2 | Not started; next | `docs/phases/02.md` |
+| 3–8 | Pending | None |
 
 ## Open gates
-- **Phase 1 (blocking): owner approval of hyperdht-cpp LGPL-3.0 redistribution model and creation of the InvertedTech fork.**
-- **Phase 1 (blocking): libuv loop ownership/linkage decision (shared libuv vs. fork-exported loop API).**
-- Phase 1/2: upstream public-fallback paths break private-network isolation; likely needs a fork patch.
+- Phase 2: upstream public-fallback paths break private-network isolation; needs a fork patch (decision 9).
 - JS interoperability: upstream targets hyperdht 6.29.1; TeamShare baseline 6.37.0 unverified.
 - Reviewed secure protocol and PQC provider selection.
 - Canonical key encodings, mnemonic format, root entropy and encrypted file format.
@@ -103,6 +102,7 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 - **Run 49070220531: all 5 jobs passed.** Managed build/test on ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15 (native tests skip there; no RID claimed). `native-linux-x64`: drift check clean; `libuv 1.51.0, libsodium 1.0.22 (static)`; `ITNET_REQUIRE_NATIVE=1` total 4, 4 passed, 0 skipped; 98 `hyperdht_*`, 0 `uv_*`, 0 `sodium_*` exports.
 - Runs 49070967507/49071263504: win-x64 job iterations (Clang 20 error on libudx Winsock casts -> downgraded to warning; lifecycle test was still Linux-only and skipped -> fixed).
 - **Run 49071630068: all 6 jobs passed.** `native-win-x64` (windows-2025, VS 18 clang-cl): `hyperdht.dll` imports `uv.dll` (shipped), no libsodium DLL; 98 `hyperdht_*` exports, 0 `uv_`/`sodium_`/`crypto_`; `ITNET_REQUIRE_NATIVE=1` total 4, 4 passed, 0 skipped (ABI probe compiled with clang-cl). `native-linux-x64`: total 4, 4 passed, 0 skipped; drift check clean.
+- **Run 49078640539 (commit 1367212, safe handles/loop thread): all 6 jobs passed.** `native-linux-x64`: drift check clean (including generated libuv bindings); `ITNET_REQUIRE_NATIVE=1` total 16, 16 passed, 0 skipped. `native-win-x64`: total 16, 16 passed, 0 skipped. Managed jobs (4 OS): total 20, 6 passed, 14 skipped (native tests skip without assets), 0 failed.
 - Local note: a Windows checkout converts the submodule to CRLF, which breaks libsodium `configure` in WSL; local WSL runs use a clean LF clone of the pinned commit.
 
 ### Not executed / open
@@ -119,11 +119,12 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 |---|---|
 | License and redistribution evidence | **Approved** |
 | Pinned commit | **Done** (submodule at `d228d08…`) |
-| ABI probes pass | **Passed on linux-x64 and win-x64** (CI run 49071630068) |
-| Generated drift check | **Passed in CI** (run 49070220531) |
-| Native load and lifecycle smoke tests on claimed RIDs | **Passed on linux-x64 and win-x64** (claimed RIDs: these two only) |
+| ABI probes pass | **Passed on linux-x64 and win-x64** (CI runs 49071630068, 49078640539) |
+| Generated drift check | **Passed in CI** (runs 49070220531, 49078640539) |
+| Native load and lifecycle smoke tests on claimed RIDs | **Passed on linux-x64 and win-x64** (claimed RIDs: these two only; 16/16 in run 49078640539) |
+| Safe handles and dedicated loop thread (phase scope) | **Implemented and tested** on linux-x64 and win-x64 |
 
-**Gate result: PARTIAL.** All listed gate criteria pass for linux-x64 and win-x64. Phase 1 work still requires safe handles (with a dedicated loop thread) and their tests before closing. Phase 2 must not start.
+**Gate result: PASSED (2026-12-13)** for linux-x64 and win-x64 only. Release packaging (NuGet native assets, notices, VC++ runtime) remains open for docs/06-release.md.
 
 ### Next action
-Safe handles with a dedicated loop thread, and NuGet native packaging.
+Phase 2, starting with the isolation fork patch (decision 9) in `InvertedTech/hyperdht-cpp`, plus an isolation test.
