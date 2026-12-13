@@ -9,7 +9,7 @@
 | `hyperdht-cpp/` | Pinned fork submodule (with its pinned libudx, libuv, libsodium submodules) |
 | `build-windows.ps1` | win-x64: pinned vcpkg (`vcpkg/`) for shared libuv and static libsodium, clang-cl build of `hyperdht.dll`, linkage checks; `-Verify` runs the ABI probe and native tests |
 | `build-linux.sh` | Builds shared libhyperdht plus the pinned shared libuv 1.51.x into an output directory |
-| `generate-bindings.sh` | Regenerates `src/IT.HyperDHT.Native/Generated` with ClangSharpPInvokeGenerator; CI diffs the result |
+| `generate-bindings.sh` | Regenerates `src/IT.HyperDHT.Native/Generated` with ClangSharpPInvokeGenerator: all of `hyperdht.h`, plus an allowlist of libuv functions from the pinned `uv.h` (loop, async, close, error strings) used by the loop thread; CI diffs the result |
 | `abi-probe/` | C program printing `sizeof`/`offsetof`; compared with the generated C# layouts by `AbiLayoutTests` |
 | `inspect-linux.sh` | Prints linkage evidence (exports, NEEDED, RUNPATH) |
 | `verify-linux.sh` | Build, probe and run native tests with `ITNET_REQUIRE_NATIVE=1` (linux-x64) |

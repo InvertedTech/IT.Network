@@ -6,16 +6,37 @@ namespace IT.HyperDHT.Native;
 /// Locates and loads the hyperdht-cpp native library shipped with this package.
 /// </summary>
 /// <remarks>
-/// P/Invoke bindings are generated from the pinned upstream C header and are not present until the
-/// Phase 1 license/fork gate is approved (see docs/STATUS.md). This type only reports whether the
-/// native asset can be loaded; it never simulates a successful load.
+/// libhyperdht requires the single shared libuv shipped beside it (<c>uv.dll</c>, <c>libuv.so.1</c>), so both are
+/// loaded and P/Invokes of <c>"uv"</c> resolve to that copy. This type only reports whether the native assets
+/// can be loaded; it never simulates a successful load.
 /// </remarks>
 public static class HyperDhtNativeLibrary
 {
     /// <summary>The platform-neutral native library name (<c>hyperdht.dll</c>, <c>libhyperdht.so</c>, <c>libhyperdht.dylib</c>).</summary>
     public const string LibraryName = "hyperdht";
 
+    /// <summary>The P/Invoke name of the shared libuv shipped beside libhyperdht.</summary>
+    public const string LibUvName = "uv";
+
     private static readonly Lazy<HyperDhtNativeLoadResult> s_loadResult = new(LoadCore, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    static HyperDhtNativeLibrary() =>
+        NativeLibrary.SetDllImportResolver(typeof(HyperDhtNativeLibrary).Assembly, ResolveLibrary);
+
+    private static string LibUvFileName =>
+        OperatingSystem.IsWindows() ? "uv.dll" : OperatingSystem.IsMacOS() ? "libuv.1.dylib" : "libuv.so.1";
+
+    // The versioned libuv file name differs from the P/Invoke name on Unix, so map it explicitly; default probing
+    // (application directory, then NATIVE_DLL_SEARCH_DIRECTORIES from deps.json) still applies.
+    private static IntPtr ResolveLibrary(string libraryName, System.Reflection.Assembly assembly, DllImportSearchPath? searchPath)
+    {
+        if (libraryName == LibUvName && NativeLibrary.TryLoad(LibUvFileName, assembly, searchPath, out var handle))
+        {
+            return handle;
+        }
+
+        return IntPtr.Zero;
+    }
 
     /// <summary>
     /// Attempts to load the native library once per process and returns the cached outcome.
@@ -41,7 +62,17 @@ public static class HyperDhtNativeLibrary
         try
         {
             // The handle is intentionally never freed: native code may hold callbacks into this process for its lifetime.
-            if (NativeLibrary.TryLoad(LibraryName, typeof(HyperDhtNativeLibrary).Assembly, DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories, out _))
+            var assembly = typeof(HyperDhtNativeLibrary).Assembly;
+            const DllImportSearchPath searchPath = DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories;
+            if (!NativeLibrary.TryLoad(LibUvFileName, assembly, searchPath, out _))
+            {
+                return new HyperDhtNativeLoadResult(
+                    false,
+                    runtimeIdentifier,
+                    $"Native library '{LibUvFileName}' was not found for runtime '{runtimeIdentifier}'. Native assets are built only for linux-x64 and win-x64 (native/README.md) and are not yet packaged.");
+            }
+
+            if (NativeLibrary.TryLoad(LibraryName, assembly, searchPath, out _))
             {
                 return new HyperDhtNativeLoadResult(true, runtimeIdentifier, null);
             }
@@ -49,7 +80,7 @@ public static class HyperDhtNativeLibrary
             return new HyperDhtNativeLoadResult(
                 false,
                 runtimeIdentifier,
-                $"Native library '{LibraryName}' was not found for runtime '{runtimeIdentifier}'. Native assets are not yet built or packaged (Phase 1 upstream license/fork gate pending).");
+                $"Native library '{LibraryName}' was not found for runtime '{runtimeIdentifier}'. Native assets are built only for linux-x64 and win-x64 (native/README.md) and are not yet packaged.");
         }
         catch (BadImageFormatException ex)
         {

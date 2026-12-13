@@ -1,81 +1,58 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using IT.HyperDHT.Native.Interop;
 
 namespace IT.HyperDHT.Native.Tests;
 
-// Minimal lifecycle evidence: create a DHT on a caller-owned libuv loop with no bootstrap, destroy it, and
-// confirm the close callback fires and the loop closes cleanly. Uses the single shipped libuv copy.
+// Raw-ABI lifecycle evidence (no managed wrappers): create a DHT on a caller-owned libuv loop with no bootstrap,
+// then follow the documented teardown: destroy, drain with uv_run, hyperdht_free, uv_loop_close. Uses the generated
+// LibUvNative bindings, which resolve to the single libuv shipped beside libhyperdht.
 public sealed unsafe class NativeLifecycleSmokeTests
 {
-    private const string LibUv = "uv";
     private static int s_closeCallbacks;
 
-    // Bind "uv" to the exact libuv file shipped next to libhyperdht so the test uses the same single copy.
-    static NativeLifecycleSmokeTests() =>
-        NativeLibrary.SetDllImportResolver(typeof(NativeLifecycleSmokeTests).Assembly, static (name, assembly, path) =>
-        {
-            if (name != LibUv)
-            {
-                return IntPtr.Zero;
-            }
-
-            var file = OperatingSystem.IsWindows() ? "uv.dll" : "libuv.so.1";
-            return NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, file));
-        });
-
-    [DllImport(LibUv, CallingConvention = CallingConvention.Cdecl)]
-    private static extern nuint uv_loop_size();
-
-    [DllImport(LibUv, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int uv_loop_init(void* loop);
-
-    [DllImport(LibUv, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int uv_run(void* loop, int mode);
-
-    [DllImport(LibUv, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int uv_loop_close(void* loop);
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void OnClosed(void* userdata) => Interlocked.Increment(ref s_closeCallbacks);
 
     [Fact]
-    public void Create_destroy_cycle_closes_cleanly_on_caller_owned_loop()
+    public void Create_destroy_drain_free_cycle_closes_cleanly_on_caller_owned_loop()
     {
-        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
-        {
-            Assert.Skip("Lifecycle smoke test covers Linux and Windows only; no other OS is claimed.");
-        }
+        NativeTestEnvironment.RequireNativeOrSkip();
 
-        var load = HyperDhtNativeLibrary.TryLoad();
-        if (!load.IsLoaded && !string.Equals(Environment.GetEnvironmentVariable("ITNET_REQUIRE_NATIVE"), "1", StringComparison.Ordinal))
-        {
-            Assert.Skip($"Native asset unavailable for {load.RuntimeIdentifier}: {load.FailureReason}");
-        }
-
-        HyperDhtNativeLibrary.EnsureLoaded();
-
-        var loop = NativeMemory.AllocZeroed(uv_loop_size());
+        var loop = (uv_loop_s*)NativeMemory.AllocZeroed(LibUvNative.uv_loop_size());
         try
         {
-            Assert.Equal(0, uv_loop_init(loop));
+            Assert.Equal(0, LibUvNative.uv_loop_init(loop));
 
             hyperdht_opts_t opts;
             HyperDhtNative.hyperdht_opts_default(&opts);
             opts.use_public_bootstrap = 0;
 
-            var dht = HyperDhtNative.hyperdht_create((uv_loop_s*)loop, &opts);
+            var dht = HyperDhtNative.hyperdht_create(loop, &opts);
             Assert.True(dht != null, "hyperdht_create returned null.");
 
             var before = Volatile.Read(ref s_closeCallbacks);
             HyperDhtNative.hyperdht_destroy(dht, &OnClosed, null);
-            Assert.Equal(0, uv_run(loop, 0));
-
+            Assert.Equal(0, LibUvNative.uv_run(loop, uv_run_mode.UV_RUN_DEFAULT));
             Assert.Equal(before + 1, Volatile.Read(ref s_closeCallbacks));
-            Assert.Equal(0, uv_loop_close(loop));
+            Assert.NotEqual(0, HyperDhtNative.hyperdht_is_destroyed(dht));
+
+            HyperDhtNative.hyperdht_free(dht);
+            Assert.Equal(0, LibUvNative.uv_loop_close(loop));
         }
         finally
         {
             NativeMemory.Free(loop);
         }
+    }
+
+    [Fact]
+    public void Shipped_libuv_is_the_pinned_version()
+    {
+        NativeTestEnvironment.RequireNativeOrSkip();
+
+        var version = LibUvNative.uv_version();
+        Assert.Equal(1u, version >> 16);
+        Assert.Equal(51u, (version >> 8) & 0xFF);
     }
 }
