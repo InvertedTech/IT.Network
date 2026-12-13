@@ -7,7 +7,7 @@
 | 3–8 | Pending | None |
 
 ## Open gates
-- Phase 2: isolation fork patch applied (fork `itnet` `12b3ccf`); the isolation test via syscall tracing is still to be run.
+- Phase 2: isolation fork patch and syscall-traced isolation test pass (fork `itnet` `1fb13d1`); managed API, interop, Docker and harness work remain.
 - JS interoperability: upstream targets hyperdht 6.29.1; TeamShare baseline 6.37.0 unverified.
 - Reviewed secure protocol and PQC provider selection.
 - Canonical key encodings, mnemonic format, root entropy and encrypted file format.
@@ -152,7 +152,23 @@ Phase 2, starting with the isolation fork patch (decision 9) in `InvertedTech/hy
 - `native/verify-linux.sh` (linux-x64):
   - 99 `hyperdht_*` exports; 0 `uv_*`, 0 `sodium_*`.
   - `ITNET_REQUIRE_NATIVE=1`: total 16, 16 passed, 0 skipped.
-- win-x64 with the new pin: pending CI.
+- win-x64 with the `12b3ccf` pin: CI run 49161147076 passed (all 6 jobs).
+
+### Fork JS-parity fixes found by the isolation test (2026-12-13, executed)
+The first local-testnet run of the isolation probe failed, which exposed two upstream deviations from JS hyperdht 6.29.1. Both are fixed in the fork and listed in `native/patches.md`; the submodule is now pinned at `1fb13d1`.
+- `4a13254`: `listening` fired synchronously inside `listen()`, before the announcer committed. The client then got `-2 peer not found`; the debug log showed the commit after the client's FIND_PEER. `listening` now fires after the first announce cycle, as in JS. New test: `CAPI.ServerListeningWaitsForFirstAnnounceCycle`.
+- `1fb13d1`: a node bound to `127.0.0.1` advertised the machine's interface addresses, so holepunch probes went to 172.29.88.171 (the WSL eth0 address) and timed out (`-6`). Loopback-bound sockets now advertise only loopback, as in JS. New test: `HyperDHT.LoopbackBindAdvertisesOnlyLoopback`.
+- Upstream unit suite at `1fb13d1`: 1177 tests, 6 failed, the same 6 environmental failures as baseline.
+
+### Isolation test (2026-12-13, executed, WSL Ubuntu)
+- `native/isolation-test.sh <lib-dir> [include-dir] [scenario...]` compiles `native/isolation-test/isolation_probe.c` (C API only) and runs it under `strace -f -e trace=sendto,sendmsg,sendmmsg`. It lists every UDP destination and fails if any is not loopback. Scenarios:
+  - `no-seed`: no bootstrap nodes. Every operation completes at once (lookups and find_peer 0, announce and puts 1, connect -2). 0 destinations.
+  - `silent-seed`: one loopback seed that never answers; 9 operations stay pending and are cancelled (-8). 40 loopback destinations, 0 non-loopback.
+  - `testnet`: loopback bootstrapper (`hyperdht_create_bootstrapper`) plus two nodes. Server listens, client connects, opens a stream and echoes. 39 loopback destinations, 0 non-loopback.
+- Patched `1fb13d1`: all three scenarios passed.
+- Negative control (`ITNET_ISOLATION_EXPECT_LEAK=1`, unpatched `d228d08`, shared build): leak detected as expected. No-seed sent to 656 non-loopback destinations and silent-seed to 672 (the public DHT). The testnet scenario cannot be built there, because the bootstrapper API does not exist upstream.
+- CI: the linux-x64 native job now installs `strace` and runs the isolation test after `verify-linux.sh`. The negative control is not run in CI because it contacts the public DHT.
+- A CI-equivalent linux-x64 run on a fresh copy at the `1fb13d1` pin: binding drift none; `verify-linux.sh` 16/16 passed, 0 skipped; isolation test passed.
 
 ### Decisions (proposed, reversible)
 11. Expose the upstream C++ `HyperDHT::bootstrapper` through a fork-only C function, `hyperdht_create_bootstrapper`.
@@ -161,4 +177,4 @@ Phase 2, starting with the isolation fork patch (decision 9) in `InvertedTech/hy
     - If upstream adds an equivalent, switch to upstream's version.
 
 ### Next action
-Isolation test (syscall-traced, with a negative control against unpatched `d228d08`), then the managed `IT.HyperDHT` API.
+Managed `IT.HyperDHT` API over the C API, then C#↔C# testnet tests, cancellation and disposal tests, JS interop, the Docker bootstrap service and harness controls.

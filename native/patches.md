@@ -11,6 +11,8 @@ listed here.
 | `8cbe01d` | Queries started on an empty routing table (`dht_ops.cpp` `add_default_bootstrap`) and sparse-table NAT sampling (`holepunch.cpp` `discover_pool_addresses`) fall back only to the instance's configured bootstrap list (`RpcSocket::set_bootstrap_nodes`, set from `DhtOptions::bootstrap`). Previously both used the three hardcoded public nodes regardless of configuration. | Network isolation (docs/02-transport.md, docs/03-security.md). A private or local network must never send to the public DHT. This matches JS dht-rpc, which seeds queries only from `bootstrap`, and JS NAT sampling, which only uses routing-table nodes. |
 | `8cbe01d` | New C API `hyperdht_create_bootstrapper(loop, host, port, opts)` wrapping `HyperDHT::bootstrapper`. | Private networks need their own bootstrap nodes (docs/phases/02.md, Docker bootstrap service). Upstream exposes the bootstrapper only in C++. |
 | `12b3ccf` | Tests only. Cancel tests (`CAPI.QueryCancel*`, `CAPI.QueryDoubleCancelIsNoop`, `CAPI.QueryFreeDetachesCallbackOnLateDone`, `CFindPeerTarget.BadInputsAndCancellation`) now use a silent loopback seed (`test/silent_seed.hpp`). `DhtOps.FindPeerRandomKey` now opts in to public bootstrap explicitly. | These tests depended on the removed public fallback to keep a query in flight, which meant "unit" tests sent traffic to the public DHT. |
+| `4a13254` | `Server::listen` fires `listening` from a new one-shot `Announcer::on_first_update` hook, after the first announce cycle (walk and commits) has settled, instead of synchronously inside `listen()`. `Announcer::start` arms its timers before the first update so a synchronous hook may close the server. Test: `CAPI.ServerListeningWaitsForFirstAnnounceCycle`. | JS parity: `server.listen` awaits `announcer.start()` before emitting `listening`. Without it, a client that looked the server up right after `listening` got "peer not found" (observed in the local testnet isolation probe). The `hyperdht.h` doc already promised this behaviour. |
+| `1fb13d1` | `holepunch::local_addresses(port, bind_host)`: a socket bound to `127.0.0.1` advertises only `127.0.0.1`. DHT bind, `local_addresses_now` and the connect LAN shortcut pass the socket's bind host. Test: `HyperDHT.LoopbackBindAdvertisesOnlyLoopback`. | JS parity (`holepuncher.js` `localAddresses`). Before the fix, a loopback-only testnet advertised the machine's interface addresses, and holepunch probes went to them. |
 
 ## Verification (2026-12-13, WSL Ubuntu, GCC 15.2, pinned libuv 1.51.0)
 
@@ -23,3 +25,7 @@ listed here.
 - Before the test commit, the patch caused exactly the 5 listed cancel/live tests to fail.
 - `DhtOps.FindPeerRandomKey` passes against the live public network with the explicit opt-in.
 - `native/verify-linux.sh`: 99 `hyperdht_*` exports, 0 `uv_*`/`sodium_*`; managed native tests 16/16.
+- At `1fb13d1`: 1177 tests, the same 6 environmental failures; both new tests pass.
+- `native/isolation-test.sh` (strace of every UDP send):
+  - Patched: 0 non-loopback destinations in all scenarios. The testnet echo succeeds.
+  - Unpatched `d228d08` (negative control): 656 non-loopback destinations (no-seed) and 672 (silent-seed).
