@@ -169,6 +169,35 @@ The first local-testnet run of the isolation probe failed, which exposed two ups
 - Negative control (`ITNET_ISOLATION_EXPECT_LEAK=1`, unpatched `d228d08`, shared build): leak detected as expected. No-seed sent to 656 non-loopback destinations and silent-seed to 672 (the public DHT). The testnet scenario cannot be built there, because the bootstrapper API does not exist upstream.
 - CI: the linux-x64 native job now installs `strace` and runs the isolation test after `verify-linux.sh`. The negative control is not run in CI because it contacts the public DHT.
 - A CI-equivalent linux-x64 run on a fresh copy at the `1fb13d1` pin: binding drift none; `verify-linux.sh` 16/16 passed, 0 skipped; isolation test passed.
+- CI for main `149435f` (isolation test and parity pin): run 49162867327 passed (all 6 jobs).
+
+### Fork patch: abortive stream close (2026-12-14, executed)
+- `47e6ee9` adds `hyperdht_stream_destroy`. `hyperdht_stream_close` only ends gracefully and waits for the peer, so managed `Dispose` and cancellation had no deterministic way to abort. The patch is recorded in `native/patches.md`.
+- Upstream unit suite at `47e6ee9` (WSL): 1178 tests. The only failures are the same 6 environmental ones; the new `CAPI.StreamDestroyAbortsBothSides` passes.
+- Bindings regenerated: 100 functions. `native/build-windows.ps1` now expects 100 exports.
+
+### Managed `IT.HyperDHT` API (2026-12-14, executed)
+- New public surface in `src/IT.HyperDHT`:
+  - `HyperDhtNode`: `CreateAsync`, `CreateBootstrapperAsync`, `ConnectAsync`, `ListenAsync`, `FindPeerAsync`, `LookupAsync`, `AnnounceAsync`, `UnannounceAsync`, immutable and mutable put/get, `GetState`, `Bootstrapped`, `Hash`, `DisposeAsync`.
+  - `HyperDhtServer`: `AcceptAsync`, firewall callback, `CloseAsync`.
+  - `HyperDhtStream`: a `System.IO.Stream` with `CloseAsync` (graceful) and `Dispose` (abort).
+  - Also: `HyperDhtKeyPair`, options and records types, `HyperDhtException`, and `AddHyperDhtNodeFactory` for DI.
+- Supporting `IT.HyperDHT.Native` changes: `HyperDhtNativeConfig`, the `HyperDhtInstance` rewrite, and `HyperDhtNativeException.FromSystem`.
+- Every native call runs on the instance's loop thread. Operations are tracked in a registry keyed by id, not `GCHandle`. Native callbacks use `UnmanagedCallersOnly` and are AOT-compatible.
+- Received peer records are bounds-checked: at most 1024 peers and 64 relays, and truncated records are rejected before any allocation.
+- Unsafe code is limited to small non-async helpers. Marking the class `unsafe` makes async methods unsafe contexts (CS4004).
+- Bug found and fixed: `HyperDhtNode.Hash([])` returned zeros. An empty span pins to a null pointer, and native `hyperdht_hash` (like the put calls) returns early on null data even when the length is 0. Empty input now passes a non-null pointer with length 0. This was caught by `Generated_key_pairs_differ_and_hash_is_blake2b_256`.
+
+### Managed tests: `tests/IT.HyperDHT.Tests` (2026-12-14, executed)
+- 21 tests:
+  - 8 managed-only: wire-format decoding, bounds checks and options validation.
+  - 13 need the native library: key pairs, a 4 MB bidirectional stream with graceful close, abort propagation, firewall rejection, unknown key, announce/lookup/find_peer/unannounce, immutable and mutable values, query cancellation, node dispose with pending work, state and bootstrapped event, and the hash test.
+- Every native test runs on a private loopback testnet: `hyperdht_create_bootstrapper` on 127.0.0.1 and a free port, with nodes bound to loopback.
+- Both `native/verify-linux.sh` and `native/build-windows.ps1 -Verify` now also run this project. Native tests are skipped unless the native library is present, and `ITNET_REQUIRE_NATIVE=1` makes a missing library a failure.
+- WSL Ubuntu, linux-x64, `ITNET_REQUIRE_NATIVE=1`:
+  - First run: 20/21 passed. The failure was the `Hash([])` bug above.
+  - After the fix: 5 consecutive runs, 21/21 each, 0 skipped (5 to 8 s per run).
+- Windows (no local native build): `dotnet test --solution IT.Network.slnx -c Release`: 41 total, 15 passed, 26 skipped, 0 failed. Native tests on win-x64 run only in CI.
 
 ### Decisions (proposed, reversible)
 11. Expose the upstream C++ `HyperDHT::bootstrapper` through a fork-only C function, `hyperdht_create_bootstrapper`.
@@ -176,5 +205,18 @@ The first local-testnet run of the isolation probe failed, which exposed two ups
     - It adds a function and changes no existing signature or struct.
     - If upstream adds an equivalent, switch to upstream's version.
 
+12. Phase 2 delivers only the raw `IT.HyperDHT` API. Transport contracts in `IT.Network.Abstractions` (docs/02-transport.md) are deferred until the raw transport gate passes. **Needs owner approval.**
+13. Network defaults:
+    - Private network is the default; Public is an explicit opt-in.
+    - Bootstrap endpoints must be IPv4 literals. Hostnames are not resolved.
+    - Relaying is not exposed.
+14. Stream encryption is the upstream classical Noise/secretstream; there is no PQC at this layer. This is documented on the API.
+15. Stream semantics:
+    - `Dispose` aborts; `CloseAsync` is graceful.
+    - A reader cannot distinguish a graceful close from an abort: both read as end-of-stream.
+    - Writes are sent in 64 KiB chunks, at most 16 in flight. Writes pause at 1 MiB buffered and resume at 256 KiB.
+    - The accept backlog defaults to 64.
+16. Cancelling a connect abandons the wait; a stream that arrives later is aborted. Announce, unannounce and puts cannot be cancelled natively, so cancellation only stops waiting for them.
+
 ### Next action
-Managed `IT.HyperDHT` API over the C API, then C#↔C# testnet tests, cancellation and disposal tests, JS interop, the Docker bootstrap service and harness controls.
+JS interop tests (Node.js hyperdht 6.29.1 and 6.37.0 as a test oracle only), a clean-consumer native load test, the Docker bootstrap service, the harness controls, then the Phase 2 gate assessment.
