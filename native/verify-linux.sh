@@ -14,3 +14,4 @@ export ITNET_REQUIRE_NATIVE=1
 export ITNET_ABI_PROBE_OUTPUT="$root/native/artifacts/abi-probe.txt"
 dotnet test --project tests/IT.HyperDHT.Native.Tests -c Release
 dotnet test --project tests/IT.HyperDHT.Tests -c Release
+dotnet test --project tests/IT.Network.TestHarness.Tests -c Release

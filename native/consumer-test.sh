@@ -60,7 +60,8 @@ cat > "$work/consumer/nuget.config" <<'XML'
 </configuration>
 XML
 
-"$docker" run --rm -v "$mount:/work" -w /work/consumer \
+# Run as the invoking user so everything written under $work stays removable by the EXIT trap.
+"$docker" run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$mount:/work" -w /work/consumer \
   -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 -e NUGET_PACKAGES=/work/packages \
   -e ITNET_VERSION="$version" "$image" bash -euo pipefail -c '
     for tool in gcc cc c++ clang cmake make node npm; do

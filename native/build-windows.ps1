@@ -113,6 +113,7 @@ if ($Verify) {
     try {
         Invoke-Checked dotnet @('test', '--project', 'tests/IT.HyperDHT.Native.Tests', '-c', 'Release')
         Invoke-Checked dotnet @('test', '--project', 'tests/IT.HyperDHT.Tests', '-c', 'Release')
+        Invoke-Checked dotnet @('test', '--project', 'tests/IT.Network.TestHarness.Tests', '-c', 'Release')
     }
     finally {
         Pop-Location

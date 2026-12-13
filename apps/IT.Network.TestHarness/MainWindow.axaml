@@ -1,28 +1,95 @@
-﻿<Window xmlns="https://github.com/avaloniaui"
+<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="IT.Network.TestHarness.MainWindow"
         Title="IT.Network Test Harness"
-        Width="760" Height="420">
-  <ScrollViewer>
-    <StackPanel Margin="16" Spacing="12">
-      <TextBlock Text="IT.Network Test Harness" FontSize="22" FontWeight="SemiBold" />
+        Width="900" Height="860">
+  <Grid RowDefinitions="*,Auto,200" Margin="12">
+    <ScrollViewer Grid.Row="0">
+      <StackPanel Spacing="10">
+        <TextBlock Text="IT.Network Test Harness" FontSize="22" FontWeight="SemiBold" />
 
-      <Border BorderBrush="Gray" BorderThickness="1" Padding="12" CornerRadius="4">
-        <StackPanel Spacing="6">
-          <TextBlock Text="Raw HyperDHT transport (classical encryption, not PQC)" FontWeight="SemiBold" />
-          <TextBlock x:Name="RuntimeText" TextWrapping="Wrap" />
-          <TextBlock x:Name="NativeStatusText" TextWrapping="Wrap" />
-          <Button x:Name="RecheckButton" Content="Re-check native library" Click="OnRecheckClicked" />
-        </StackPanel>
-      </Border>
+        <Border BorderBrush="DarkOrange" BorderThickness="2" Padding="10" CornerRadius="4">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Raw HyperDHT transport — classical encryption (Noise XX, Ed25519), NOT post-quantum"
+                       FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock x:Name="RuntimeText" TextWrapping="Wrap" />
+            <TextBlock x:Name="NativeStatusText" TextWrapping="Wrap" />
+            <Button x:Name="RecheckButton" Content="Re-check native library" Click="OnRecheckClicked" />
+          </StackPanel>
+        </Border>
 
-      <Border BorderBrush="Gray" BorderThickness="1" Padding="12" CornerRadius="4">
-        <StackPanel Spacing="6">
-          <TextBlock Text="Post-quantum secure sessions" FontWeight="SemiBold" />
-          <TextBlock TextWrapping="Wrap"
-                     Text="Unavailable: identity, secure sessions, discovery, swarms, multiplexing and relay are not implemented (Phases 2–7)." />
-        </StackPanel>
-      </Border>
+        <Border BorderBrush="Gray" BorderThickness="1" Padding="10" CornerRadius="4">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Node" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="Network" VerticalAlignment="Center" />
+              <ComboBox x:Name="NetworkBox" SelectedIndex="0" Width="380" SelectionChanged="OnNetworkChanged">
+                <ComboBoxItem Content="Local (in-process bootstrapper on 127.0.0.1)" />
+                <ComboBoxItem Content="Private (custom bootstrap nodes only)" />
+                <ComboBoxItem Content="Public (Holepunch DHT, contacts Internet nodes)" />
+              </ComboBox>
+              <TextBlock Text="Local bootstrap port" VerticalAlignment="Center" />
+              <TextBox x:Name="LocalPortBox" Text="49737" Width="80" />
+            </StackPanel>
+            <TextBox x:Name="BootstrapBox" PlaceholderText="Bootstrap nodes for Private: 10.0.0.5:49737, 127.0.0.1:49737" IsEnabled="False" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="StartButton" Content="Start node" Click="OnStartClicked" />
+              <Button x:Name="StopButton" Content="Stop node" Click="OnStopClicked" IsEnabled="False" />
+            </StackPanel>
+            <TextBlock x:Name="NodeStateText" Text="Stopped" TextWrapping="Wrap" />
+            <TextBlock TextWrapping="Wrap" Foreground="Gray"
+                       Text="Latency, throughput, NAT traversal results and routing statistics: unavailable (not exposed by the Phase 2 API)." />
+          </StackPanel>
+        </Border>
+
+        <Border BorderBrush="Gray" BorderThickness="1" Padding="10" CornerRadius="4">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Identity (Ed25519 key pair; the private key is never displayed)" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="GenerateButton" Content="Generate key pair" Click="OnGenerateClicked" />
+              <TextBox x:Name="SeedBox" PasswordChar="•" PlaceholderText="Import: 32-byte seed (hex)" Width="420" />
+              <Button x:Name="ImportButton" Content="Import seed" Click="OnImportClicked" />
+            </StackPanel>
+            <TextBox x:Name="PublicIdBox" IsReadOnly="True" PlaceholderText="Public ID (none)" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="ListenButton" Content="Listen" Click="OnListenClicked" IsEnabled="False" />
+              <Button x:Name="UnlistenButton" Content="Stop listening" Click="OnUnlistenClicked" IsEnabled="False" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border BorderBrush="Gray" BorderThickness="1" Padding="10" CornerRadius="4">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Peers (raw byte streams: read chunks are not message boundaries)" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox x:Name="RemoteIdBox" PlaceholderText="Remote public ID (hex)" Width="560" />
+              <Button x:Name="ConnectButton" Content="Connect" Click="OnConnectClicked" IsEnabled="False" />
+            </StackPanel>
+            <ListBox x:Name="ConnectionsList" Height="110" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox x:Name="MessageBox" PlaceholderText="Message (UTF-8)" Width="560" />
+              <Button x:Name="SendButton" Content="Send to selected" Click="OnSendClicked" />
+              <Button x:Name="DisconnectButton" Content="Disconnect selected" Click="OnDisconnectClicked" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border BorderBrush="Gray" BorderThickness="1" Padding="10" CornerRadius="4">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Post-quantum secure sessions" FontWeight="SemiBold" />
+            <TextBlock TextWrapping="Wrap"
+                       Text="Unavailable: identity, secure sessions, discovery, swarms, multiplexing and relay are not implemented (Phases 3–7)." />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,8">
+      <TextBlock x:Name="BusyText" VerticalAlignment="Center" />
+      <Button x:Name="CancelButton" Content="Cancel operation" Click="OnCancelClicked" IsEnabled="False" />
     </StackPanel>
-  </ScrollViewer>
+
+    <TextBox Grid.Row="2" x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+             FontFamily="Consolas,Menlo,monospace" />
+  </Grid>
 </Window>
