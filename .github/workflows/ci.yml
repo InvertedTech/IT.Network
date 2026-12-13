@@ -93,6 +93,9 @@ jobs:
       - name: Network isolation test (strace, loopback only)
         run: native/isolation-test.sh native/artifacts/linux-x64 native/hyperdht-cpp/include
 
+      - name: Clean consumer test (local packages, toolchain-free container)
+        run: native/consumer-test.sh
+
   native-win-x64:
     name: Native build, ABI probe and smoke tests (win-x64)
     runs-on: windows-2025
@@ -121,5 +124,10 @@ jobs:
         env:
           ITNET_REQUIRE_INTEROP: "1"
         run: native/build-windows.ps1 -Verify -WorkDir "$env:RUNNER_TEMP/native-work"
+
+      # Package layout only: the runner has the MSVC runtime, so this is not a clean-machine test (docs/STATUS.md).
+      - name: Consumer test (local packages)
+        shell: pwsh
+        run: native/consumer-test.ps1 -WorkDir "$env:RUNNER_TEMP/consumer"
 
   # Not yet implemented (docs/STATUS.md): other RIDs, packaging.

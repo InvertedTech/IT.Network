@@ -13,6 +13,28 @@
     <None Include="$(NativeAssetsDir)*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
+  <!--
+    Packing (opt-in; IsPackable stays false until package names and licenses are approved) places the built native
+    assets of each claimed RID in the NuGet runtimes layout. Packing without any native asset fails rather than producing
+    a package that cannot load.
+  -->
+  <PropertyGroup>
+    <NativeArtifactsRoot>$(MSBuildThisFileDirectory)..\..\native\artifacts\</NativeArtifactsRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(NativeArtifactsRoot)linux-x64\libhyperdht.so" Condition="Exists('$(NativeArtifactsRoot)linux-x64\libhyperdht.so')" Pack="true" PackagePath="runtimes/linux-x64/native/" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)linux-x64\libuv.so.1" Condition="Exists('$(NativeArtifactsRoot)linux-x64\libuv.so.1')" Pack="true" PackagePath="runtimes/linux-x64/native/" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)win-x64\hyperdht.dll" Condition="Exists('$(NativeArtifactsRoot)win-x64\hyperdht.dll')" Pack="true" PackagePath="runtimes/win-x64/native/" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)win-x64\uv.dll" Condition="Exists('$(NativeArtifactsRoot)win-x64\uv.dll')" Pack="true" PackagePath="runtimes/win-x64/native/" Visible="false" />
+  </ItemGroup>
+  <Target Name="ItNetRequireNativePackAssets" BeforeTargets="GenerateNuspec">
+    <ItemGroup>
+      <_ItNetPackedNative Include="@(None)" Condition="'%(None.Pack)' == 'true' and $([System.String]::Copy('%(None.PackagePath)').StartsWith('runtimes/'))" />
+    </ItemGroup>
+    <Error Condition="'@(_ItNetPackedNative)' == ''" Text="No native assets found under $(NativeArtifactsRoot); build them (native/build-*.sh or .ps1) before packing." />
+    <Message Importance="high" Text="Packing native asset: %(_ItNetPackedNative.PackagePath)%(_ItNetPackedNative.Filename)%(_ItNetPackedNative.Extension)" />
+  </Target>
+
   <ItemGroup>
     <InternalsVisibleTo Include="IT.HyperDHT.Native.Tests" />
     <InternalsVisibleTo Include="IT.HyperDHT" />

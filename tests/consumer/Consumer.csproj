@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Clean-consumer template for native/consumer-test.sh. It is copied outside the repository before use, so none of
+    the repository's build props, central package versions or lock files apply. Not part of IT.Network.slnx.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="IT.HyperDHT" Version="$(ItNetPackageVersion)" />
+  </ItemGroup>
+
+</Project>
