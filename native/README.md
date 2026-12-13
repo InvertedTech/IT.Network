@@ -15,4 +15,5 @@
 | `verify-linux.sh` | Build, probe and run native tests with `ITNET_REQUIRE_NATIVE=1` (linux-x64) |
 
 Built assets go to `native/artifacts/<rid>/` (git-ignored) and are copied next to the test assemblies.
-Only linux-x64 and win-x64 are built and verified so far. `patches.md` and `UPDATING.md` will be added with the first fork patch.
+Only linux-x64 and win-x64 are built and verified so far. Fork changes relative to upstream are listed
+in [`patches.md`](patches.md); the procedure for moving the pin is in [`UPDATING.md`](UPDATING.md).

@@ -21,6 +21,10 @@ namespace IT.HyperDHT.Native.Interop
         public static extern hyperdht_s* hyperdht_create([NativeTypeName("uv_loop_t *")] uv_loop_s* loop, [NativeTypeName("const hyperdht_opts_t *")] hyperdht_opts_t* opts);
 
         [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: NativeTypeName("hyperdht_t *")]
+        public static extern hyperdht_s* hyperdht_create_bootstrapper([NativeTypeName("uv_loop_t *")] uv_loop_s* loop, [NativeTypeName("const char *")] sbyte* host, [NativeTypeName("uint16_t")] ushort port, [NativeTypeName("const hyperdht_opts_t *")] hyperdht_opts_t* opts);
+
+        [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern int hyperdht_bind([NativeTypeName("hyperdht_t *")] hyperdht_s* dht, [NativeTypeName("uint16_t")] ushort port);
 
         [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]

@@ -3,11 +3,11 @@
 | Phase | State | Evidence |
 |---|---|---|
 | 1 Native foundation | **Gate passed** (linux-x64, win-x64; CI run 49078640539) | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
-| 2 | Not started; next | `docs/phases/02.md` |
+| 2 Raw HyperDHT transport | **In progress** | See Phase 2 below |
 | 3–8 | Pending | None |
 
 ## Open gates
-- Phase 2: upstream public-fallback paths break private-network isolation; needs a fork patch (decision 9).
+- Phase 2: isolation fork patch applied (fork `itnet` `12b3ccf`); the isolation test via syscall tracing is still to be run.
 - JS interoperability: upstream targets hyperdht 6.29.1; TeamShare baseline 6.37.0 unverified.
 - Reviewed secure protocol and PQC provider selection.
 - Canonical key encodings, mnemonic format, root entropy and encrypted file format.
@@ -128,3 +128,37 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 
 ### Next action
 Phase 2, starting with the isolation fork patch (decision 9) in `InvertedTech/hyperdht-cpp`, plus an isolation test.
+
+---
+
+## Phase 2: Raw HyperDHT transport (in progress)
+
+### Fork patch: network isolation and bootstrapper API (2026-12-13, executed)
+- The submodule now tracks branch `itnet` (`.gitmodules`) of InvertedTech/hyperdht-cpp at `12b3ccf`, based on upstream `d228d08`.
+- Every change is listed in `native/patches.md`; the pin procedure is in `native/UPDATING.md`.
+- `8cbe01d`:
+  - Queries on an empty routing table and sparse-table NAT sampling fall back only to the configured bootstrap list (JS dht-rpc parity), not to the three hardcoded public nodes.
+  - Adds `hyperdht_create_bootstrapper(loop, host, port, opts)`.
+- `12b3ccf`: test-only. Five upstream unit tests relied on the public fallback to keep a query in flight. They now use a silent loopback seed, or explicitly opt in to public bootstrap (the live test).
+- Upstream unit suite (`cmake -DHYPERDHT_BUILD_TESTS=ON`, `ctest -L unit`, WSL Ubuntu, GCC 15.2, pinned libuv 1.51.0), 1175 tests:
+  - Unpatched `d228d08`: 6 failed.
+  - `8cbe01d`: 11 failed (the 6 + the 5 tests fixed in `12b3ccf`).
+  - `12b3ccf`: 6 failed, the same 6 as baseline.
+  - All 6 are environmental:
+    - 5 JS cross-tests (`UdxCross.*`, `NoiseCross.HandshakeWithJS`, `RpcPing.CrossTestWithJS`) cannot spawn `node` in WSL.
+    - `HyperDHT.ValidateLocalAddressesFiltersInvalidBinds` fails because WSL owns 10.255.255.254.
+  - `DhtOps.FindPeerRandomKey` (live public network, explicit opt-in) passed.
+- `native/generate-bindings.sh`: the only drift is the new `hyperdht_create_bootstrapper` (99 functions). `native/build-windows.ps1` now expects 99 exports.
+- `native/verify-linux.sh` (linux-x64):
+  - 99 `hyperdht_*` exports; 0 `uv_*`, 0 `sodium_*`.
+  - `ITNET_REQUIRE_NATIVE=1`: total 16, 16 passed, 0 skipped.
+- win-x64 with the new pin: pending CI.
+
+### Decisions (proposed, reversible)
+11. Expose the upstream C++ `HyperDHT::bootstrapper` through a fork-only C function, `hyperdht_create_bootstrapper`.
+    - Needed for private-network bootstrap nodes and the Docker bootstrap service.
+    - It adds a function and changes no existing signature or struct.
+    - If upstream adds an equivalent, switch to upstream's version.
+
+### Next action
+Isolation test (syscall-traced, with a negative control against unpatched `d228d08`), then the managed `IT.HyperDHT` API.

@@ -1,3 +1,4 @@
 [submodule "native/hyperdht-cpp"]
 	path = native/hyperdht-cpp
 	url = https://github.com/InvertedTech/hyperdht-cpp.git
+	branch = itnet
