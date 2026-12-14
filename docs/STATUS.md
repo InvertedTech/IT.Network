@@ -560,8 +560,8 @@ Mnemonic recovery is **blocked on an owner decision** (mnemonic format; the owne
 - `SigningDomain`: FIPS 204 ML-DSA context strings `IT.Network device delegation v1` and `IT.Network device revocation v1`.
 - `IdentityPublicKey`: suite plus key, with value equality and `PeerId`.
 - `DeviceDelegation` layout: `ITNETDLG` | version 1 | primary key (`u8 idLen | suite id | u16 pkLen | pk`) | device key | 16-byte random delegation ID | i64 issued (Unix seconds) | i64 expires (0 = none) | u16 sigLen | ML-DSA-87 signature over all preceding bytes.
-- `DeviceRevocation` layout: `ITNETRVK` | version 1 | primary key | delegation ID | i64 revokedAt | u16 sigLen | signature.
-  - A revocation applies only when both the primary key and the delegation ID match. This makes each device individually revocable.
+- `DeviceRevocation` layout: `ITNETRVK` | version 1 | primary key | device key (added in increment 5 after review) | delegation ID | i64 revokedAt | u16 sigLen | signature.
+  - A revocation applies only when the primary key, device key and delegation ID all match. This makes each device individually revocable.
 - `Check(now, revocations)` returns `Valid`, `NotYetValid`, `Expired` or `Revoked`.
 - Decoding is strict:
   - Records are capped at 16 KiB.
@@ -586,11 +586,90 @@ A code-review agent reviewed increments 2–4 (`0933e44..HEAD` plus this increme
 | `dotnet test --project tests/IT.Identity.Tests -c Release` | Windows | 48 passed, 0 failed, 0 skipped |
 | same (plus `IT.Cryptography.Tests`) | WSL Ubuntu 26.04 | Identity 48 passed; Cryptography 22 passed, 3 skipped (platform X25519) |
 | `dotnet test --solution IT.Network.slnx -c Release --no-build` | Windows | 161 total, 122 passed, 0 failed, 39 skipped (native tests needing the native build) |
+| CI run 49217503859 (`45fa49b`) | ubuntu-24.04 x64/arm64, macos-15, windows-2025, native linux-x64/win-x64 | **Passed** (all 6 jobs) |
+
+### Increment 5: peer trust hooks (`IT.Identity.Trust`, proposal, not frozen)
+`IPeerTrustProvider.EvaluateAsync(AuthenticatedPeer)` returns one of three levels:
+- `Trusted`.
+- `Untrusted`: authenticated, but no trust granted. Authentication is not authorization.
+- `Rejected`.
+
+`AuthenticatedPeer` holds the device identity that a secure session authenticated, plus an optional delegation. The constructor rejects a delegation issued to a different device. It also holds an optional, unauthenticated contact name.
+
+Built-in providers:
+- `PeerTrustProviders.Open`: always returns `Untrusted`.
+- `PinnedTrustProvider`: trusts explicitly pinned device peer IDs, for QR or invite pairing.
+- `DelegationTrustProvider`: trusts devices with a valid delegation from a trusted primary identity, which covers personal and organizational trust.
+  - A delegation from a trusted primary that is expired, not yet valid or revoked is `Rejected`.
+  - Revocations are fed in with `Revoke`. A device revoked by a trusted primary is `Rejected` even if it does not present its delegation.
+- `TofuTrustProvider` with `ITofuStore` (in-memory implementation included):
+  - The first device peer ID seen for a contact name is `Untrusted`; it is bound to the name when the acceptance is committed.
+  - Later connections with the bound peer ID are `Trusted`.
+  - A different peer ID for that name is `Rejected` until the binding is removed manually.
+- `BlocklistTrustProvider`: rejects a blocked device, or a device whose delegating primary is blocked.
+- `PeerTrustProviders.FromDelegate`: application authorization hook.
+- `PeerTrustProviders.Combine`: any `Rejected` vetoes; otherwise any `Trusted` wins; otherwise `Untrusted`.
+
+Trust evaluation has two steps:
+- `EvaluateAsync` must have no lasting side effects, because a later provider in `Combine` may still veto the peer.
+- `CommitAsync` stores state such as a TOFU binding. It is called only after the peer is accepted, and has no default implementation, so wrappers must forward it.
+- `EvaluateAndCommitAsync` runs both steps. A failed commit, for example after losing a concurrent TOFU race, becomes `Rejected`.
+
+**Deferred:** whether a session accepts `Untrusted` peers is a policy decision for `IT.Network.Security` (Phase 5).
+
+**Review fixes.** A code-review agent found three issues. All are fixed and covered by tests, and the re-review reported no remaining issues:
+1. **TOFU bound during evaluation.** A peer that another provider vetoed could claim a contact name. Fix: the two-step evaluate and commit.
+2. **Revocation could be dodged.** A revoked device could avoid the veto by not presenting its delegation. Fix: the revocation record now carries the device key; this changes the unfrozen proposal.
+3. **First-use TOFU failed open without a commit.** Fix: first use is now `Untrusted`, and `CommitAsync` has no default implementation.
+
+**Tests (`PeerTrustTests`, 7 new; `DelegationTests` extended with revocation device and tamper checks):**
+- Open provider.
+- Delegation bound to the device.
+- Pin and unpin.
+- Delegation validity, expiry, revocation, a withheld delegation from a revoked device, and an untrusted primary.
+- TOFU first use, mismatch, and manual re-trust; evaluation alone binds nothing and trusts nothing.
+- TOFU under a veto does not bind; a lost commit race fails.
+- Combine: a blocked primary vetoes a pinned device, rejection short-circuits, and application hooks are called.
+
+| Command | Platform | Result |
+|---|---|---|
+| `dotnet build IT.Network.slnx -c Release` | Windows | 0 warnings, 0 errors |
+| `dotnet test --project tests/IT.Identity.Tests -c Release` | Windows | 55 passed, 0 failed, 0 skipped |
+| same (plus `IT.Cryptography.Tests`) | WSL Ubuntu 26.04 | Identity 55 passed; Cryptography 22 passed, 3 skipped (platform X25519) |
+| `dotnet test --solution IT.Network.slnx -c Release --no-build` | Windows | 168 total, 129 passed, 0 failed, 39 skipped (native tests needing the native build) |
+
+### Transport key policy (existing, verified)
+Phase 2 `HyperDhtKeyPair` already satisfies the policy:
+- `Generate` draws a fresh 32-byte seed from `RandomNumberGenerator`.
+- No API derives a transport key from a PQC identity, and `IT.HyperDHT` does not reference `IT.Identity` or `IT.Cryptography`.
+- `HyperDhtConnectOptions.KeyPair` and `ListenAsync(keyPair)` already support persistent, ephemeral and multiple transport identities.
+
+Rotating and per-swarm lifecycles, and signed contact records that bind transport keys to identities, belong to Discovery and Swarm (`docs/04-networking.md`). They are not implemented in Phase 3.
+
+### NativeAOT check (2026-12-15, executed)
+A throwaway console app (kept outside the repository, in the session workspace) set `PublishAot=true` and `TreatWarningsAsErrors=true` and referenced `IT.Identity`. It exercised:
+- ML-DSA-87 delegation sign and verify.
+- ML-KEM-1024 encapsulate and decapsulate.
+- X25519.
+- An Argon2id key file round-trip.
+- Peer IDs.
+
+It ran under both the default provider set and a managed-only provider set.
+
+| Command | Platform | Result |
+|---|---|---|
+| `dotnet publish -c Release -r linux-x64` | WSL Ubuntu 26.04, clang | **Passed**: no trim or AOT warnings; 2.85 MB binary; all checks `True`. Default set: ML-DSA and ML-KEM from `dotnet-platform`, X25519 and Argon2id from `bouncycastle`. Managed set: everything from `bouncycastle` |
+| same with `-r win-x64` | Windows | **Not executed.** The local VS 2026 install has no `vcvarsall.bat`, so ILCompiler reports "Platform linker not found". This is a local toolchain problem |
+
+**Security finding: SDK 10.0.402 ships runtime and ILCompiler 10.0.13, which is affected by GHSA-p3jp-9v83-76w9.**
+- The advisory is CVE-2026-111497, a high-severity out-of-bounds write in the .NET Brotli decoder. It is fixed in 10.0.14.
+- NuGet audit failed the AOT publish with NU1903. The smoke app pinned `RuntimeFrameworkVersion=10.0.14` rather than suppressing the warning.
+- **Release action:** before any release, update `global.json` to an SDK that carries runtime 10.0.14 or later. The pin uses `rollForward: disable`, so this needs an owner-approved SDK bump and CI image check.
+- **Pending:** an AOT job in CI (including win-x64).
 
 ### Next action
 - Mnemonic recovery and deterministic recovery: **blocked** on the owner's choice of mnemonic format (BIP-39 24 words / 256-bit recommended).
-- Remaining unblocked Phase 3 work:
-  - Peer trust provider hooks.
-  - The random transport key policy.
-  - Harness updates.
-  - NativeAOT publish check.
+- Owner decisions needed:
+  - The SDK bump to 10.0.14 or later (security finding above).
+  - Whether to add a NativeAOT CI job.
+- Remaining Phase 3 work: harness identity controls; then the gate assessment.

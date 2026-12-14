@@ -10,9 +10,10 @@ namespace IT.Identity;
 /// <remarks>
 /// <para><b>Proposal v1, not frozen.</b> Layout (integers big-endian, time in Unix seconds):</para>
 /// <code>
-/// "ITNETRVK" | u8 version=1 | primaryKey | delegationId[16] | i64 revokedAt | u16 len(signature) | signature
+/// "ITNETRVK" | u8 version=1 | primaryKey | deviceKey | delegationId[16] | i64 revokedAt | u16 len(signature) | signature
 /// </code>
-/// <para>The signature covers every byte before the signature length, with the ML-DSA context
+/// <para>Keys use the <see cref="DeviceDelegation"/> key encoding. The device key lets verifiers reject a revoked device even
+/// when it does not present its delegation. The signature covers every byte before the signature length, with the ML-DSA context
 /// "IT.Network device revocation v1".</para>
 /// </remarks>
 public sealed class DeviceRevocation
@@ -24,9 +25,10 @@ public sealed class DeviceRevocation
     private readonly byte[] _delegationId;
     private readonly byte[] _encoded;
 
-    private DeviceRevocation(IdentityPublicKey primary, byte[] delegationId, DateTimeOffset revokedAt, byte[] encoded)
+    private DeviceRevocation(IdentityPublicKey primary, IdentityPublicKey device, byte[] delegationId, DateTimeOffset revokedAt, byte[] encoded)
     {
         Primary = primary;
+        Device = device;
         _delegationId = delegationId;
         RevokedAt = revokedAt;
         _encoded = encoded;
@@ -34,6 +36,9 @@ public sealed class DeviceRevocation
 
     /// <summary>The revoking primary identity.</summary>
     public IdentityPublicKey Primary { get; }
+
+    /// <summary>The device identity of the revoked delegation.</summary>
+    public IdentityPublicKey Device { get; }
 
     /// <summary>Identifier of the revoked delegation.</summary>
     public ReadOnlySpan<byte> DelegationId => _delegationId;
@@ -61,12 +66,13 @@ public sealed class DeviceRevocation
         body.AddRange(Magic);
         body.Add(Version);
         RecordCodec.WriteKey(body, primary.PublicKey);
+        RecordCodec.WriteKey(body, delegation.Device);
         body.AddRange(delegation.DelegationId.ToArray());
         RecordCodec.WriteInt64(body, revokedAt.ToUnixTimeSeconds());
         var signature = primary.Sign(SigningDomain.DeviceRevocation, body.ToArray());
         RecordCodec.WriteUInt16(body, signature.Length);
         body.AddRange(signature);
-        return new DeviceRevocation(primary.PublicKey, delegation.DelegationId.ToArray(), revokedAt, body.ToArray());
+        return new DeviceRevocation(primary.PublicKey, delegation.Device, delegation.DelegationId.ToArray(), revokedAt, body.ToArray());
     }
 
     /// <summary>Decodes and verifies an encoded revocation.</summary>
@@ -77,7 +83,14 @@ public sealed class DeviceRevocation
         RecordCodec.ThrowIfTooLarge(data);
         var reader = new RecordCodec.Reader(data);
         reader.Magic(Magic, Version);
-        var primary = reader.Key(registry ?? IdentitySuiteRegistry.Default);
+        registry ??= IdentitySuiteRegistry.Default;
+        var primary = reader.Key(registry);
+        var device = reader.Key(registry);
+        if (device.Equals(primary))
+        {
+            throw new FormatException("A primary identity cannot revoke itself as a device.");
+        }
+
         var delegationId = reader.Bytes(DeviceDelegation.DelegationIdSize).ToArray();
         var revokedAt = reader.Time();
         var bodyLength = reader.Position;
@@ -88,7 +101,7 @@ public sealed class DeviceRevocation
         }
 
         RecordCodec.VerifySignature(primary, SigningDomain.DeviceRevocation, data[..bodyLength], signature, crypto);
-        return new DeviceRevocation(primary, delegationId, revokedAt, data.ToArray());
+        return new DeviceRevocation(primary, device, delegationId, revokedAt, data.ToArray());
     }
 
     /// <summary>Returns the canonical signed encoding.</summary>
@@ -98,6 +111,6 @@ public sealed class DeviceRevocation
     public bool Revokes(DeviceDelegation delegation)
     {
         ArgumentNullException.ThrowIfNull(delegation);
-        return delegation.Primary.Equals(Primary) && delegation.DelegationId.SequenceEqual(_delegationId);
+        return delegation.Primary.Equals(Primary) && delegation.Device.Equals(Device) && delegation.DelegationId.SequenceEqual(_delegationId);
     }
 }

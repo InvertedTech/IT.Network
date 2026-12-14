@@ -83,9 +83,19 @@ public sealed class DelegationTests
 
         var revocation = DeviceRevocation.Decode(DeviceRevocation.Create(primary, laptopDelegation, Issued.AddDays(1)).Encode());
         Assert.Equal(primary.PublicKey, revocation.Primary);
+        Assert.Equal(laptop.PublicKey, revocation.Device);
         Assert.Equal(Issued.AddDays(1), revocation.RevokedAt);
         Assert.Equal(DelegationStatus.Revoked, laptopDelegation.Check(Issued.AddHours(1), [revocation]));
         Assert.Equal(DelegationStatus.Valid, phoneDelegation.Check(Issued.AddHours(1), [revocation]));
+
+        var encodedRevocation = revocation.Encode();
+        foreach (var index in new[] { 0, 8, 9, 10, 40, 2700, encodedRevocation.Length / 2, encodedRevocation.Length - 1 })
+        {
+            var tampered = (byte[])encodedRevocation.Clone();
+            tampered[index] ^= 0x01;
+            var error = Record.Exception(() => DeviceRevocation.Decode(tampered));
+            Assert.True(error is FormatException or CryptographicException, $"offset {index}: {error?.GetType().Name ?? "accepted"}");
+        }
 
         Assert.Throws<ArgumentException>(() => DeviceRevocation.Create(other, laptopDelegation, Issued));
 
