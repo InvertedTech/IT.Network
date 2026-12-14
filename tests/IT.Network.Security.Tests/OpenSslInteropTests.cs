@@ -135,7 +135,7 @@ public sealed partial class OpenSslInteropTests : IDisposable
         var port = FreePort();
         using var server = StartOpenSsl(
             "s_server", "-accept", port.ToString(), "-tls1_3", "-cert", oracle.Certificate, "-key", oracle.Key,
-            "-verify", "1", "-groups", "X25519MLKEM768", "-naccept", "1");
+            "-verify", "1", "-groups", "X25519MLKEM768", "-naccept", "1", "-rev");
         await server.WaitForOutputAsync("ACCEPT");
 
         var ex = await Assert.ThrowsAsync<SecureSessionException>(
@@ -151,7 +151,7 @@ public sealed partial class OpenSslInteropTests : IDisposable
         var port = FreePort();
         using var server = StartOpenSsl(
             "s_server", "-accept", port.ToString(), "-tls1_3", "-cert", oracle.Certificate, "-key", oracle.Key,
-            "-verify", "1", "-groups", "SecP384r1MLKEM1024", "-naccept", "1");
+            "-verify", "1", "-groups", "SecP384r1MLKEM1024", "-naccept", "1", "-rev");
         await server.WaitForOutputAsync("ACCEPT");
 
         var ex = await Assert.ThrowsAsync<SecureSessionException>(
