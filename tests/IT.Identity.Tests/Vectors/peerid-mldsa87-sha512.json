@@ -1,0 +1,23 @@
+{
+  "source": "generate_peerid_vectors.py (Python hashlib/base64) over ACVP ML-DSA-87 keyGen public keys; proposal v1, not frozen",
+  "cases": [
+    {
+      "acvpTcId": 51,
+      "seed": "8998d24ac3c5bc14f7a882db264ad148bda19ca0245b5ff3619c23886eaae8e8",
+      "fingerprint": "c6f2daaec129327a56862938114d010950ac99d00a9c9256bd99fb0a1cb80400cd90f2e9180e305bd8760ebcac74cda51a2f8efc4560393f4ba5877f2ae106df",
+      "peerId": "it1:mldsa87-sha512:y3znvlwbfezhuvugfe4bctibbfikzgoqbkojevv5th5quhfyaqam3ehs5ema4mc33b3a5pfmotg2kgrpr36ekybzh5f2lb37flqqnxy"
+    },
+    {
+      "acvpTcId": 52,
+      "seed": "d698fa936dab984ba0edf571fb8bb036d6a2752e0f933b2d88e0ef547db30e8d",
+      "fingerprint": "27ccffa22e05df972de52dcad95e4f6cec5b49f827043df672a226ee3d315cc695ae1b62868ff1f6e935aa9746a82f252623878da70b06d62e03bb85627150e5",
+      "peerId": "it1:mldsa87-sha512:e7gp7iroaxpzolpffxfnsxspntwfwspye4cd35tsuito4pjrltdjllq3mkdi74pw5e22vf2gvaxskjrdq6g2ocyg2yxaho4fmjyvbzi"
+    },
+    {
+      "acvpTcId": 53,
+      "seed": "0b9be8ee4b9d8d41abef5f6ca7382b9929b7c528130590d24770d3dfa85d11b7",
+      "fingerprint": "0b3e356a095f1fa79a387d29957d52a57238be7912d3f4b589dc1c295fee608be1ac548aa25a692d866774528dc431aba507a532619cdd8fc8fd3ca233fdb239",
+      "peerId": "it1:mldsa87-sha512:bm7dk2qjl4p2pgrypuuzk7ksuvzdrptzclj7jnmj3qocsx7omcf6dlcurkrfu2jnqztxiuunyqy2xjihuuzgdhg5r7ep2pfcgp63eoi"
+    }
+  ]
+}
