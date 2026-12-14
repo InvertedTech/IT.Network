@@ -5,7 +5,8 @@
 | 1 Native foundation | **Gate passed** (linux-x64, win-x64; CI run 49078640539) | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
 | 2 Raw HyperDHT transport | **Gate passed** (owner acceptance 2026-12-14) | See Phase 2 gate assessment below |
 | 3 Cryptography and identity | **Gate passed** (2026-12-15; increments 1–7 including BIP-39 recovery; linux-x64 AOT verified) | See Phase 3 gate assessment below |
-| 4–8 | Pending | None |
+| 4 Secure sessions | **In progress**: protocol selection evidence gathered; **blocked on owner decisions** (hybrid classical half, implementation, rekey model) | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
+| 5–8 | Pending | None |
 
 ## Open gates
 - Phase 2 gate passed; CGNAT, cellular and symmetric NAT evidence remain pending opt-in tests. win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13).
@@ -809,3 +810,43 @@ Owner decision 2026-12-13: BIP-39, 24 words.
 
 ### Next action
 - Phase 3 is complete. Phase 4 (secure sessions) starts only after the owner confirms.
+
+## Phase 4: Secure sessions
+
+### Step 1: protocol selection evidence (2026-12-14)
+Started after owner confirmation ("please start phase 4"). No production code has been written: `docs/03-security.md` requires an established, reviewed implementation, so the first step is selection.
+
+Full evidence, sources and probe results are in `docs/evidence/phase4-protocol-selection.md`. The reproducible probes are in `docs/evidence/phase4-protocol-probes/`; they are standalone, not in the solution, and not built by CI.
+
+**Commands** (WSL Ubuntu 26.04.1, OpenSSL 3.5.5, .NET 10.0.16):
+- `bash docs/evidence/phase4-protocol-probes/openssl-mldsa-groups.sh`
+- `bash docs/evidence/phase4-protocol-probes/sslstream-openssl-groups.sh`
+- `bash docs/evidence/phase4-protocol-probes/bc-openssl-interop.sh`
+
+On Windows: `dotnet run -c Release` in `sslstreamprobe` and in `bcprobe`.
+
+**Key findings:**
+- No standard TLS group pairs X25519 with ML-KEM-1024. RFC 10024's only ML-KEM-1024 hybrid is `SecP384r1MLKEM1024`.
+- Windows SChannel (build 26300) rejects ML-DSA TLS authentication ("The function requested is not supported"). Platform `SslStream` is therefore not viable.
+- .NET `SslStream` on Linux does mutual ML-DSA-87 TLS 1.3, but it does not offer `SecP384r1MLKEM1024` by default. It can only be forced through the process-wide `OPENSSL_CONF`.
+- BouncyCastle C# 2.7.0 TLS 1.3 does mutual ML-DSA-87 with `SecP384r1MLKEM1024` only:
+  - in-process on Windows (JIT) and in linux-x64 NativeAOT;
+  - interoperating with OpenSSL 3.5.5 in both directions;
+  - rejecting a client that offers only `X25519MLKEM768`.
+- The ML-DSA TLS codepoint (`mldsa87` 0x0906) is still an IETF draft (-06).
+- TLS 1.3 KeyUpdate is symmetric only. A fresh hybrid establishment requires a new full handshake.
+
+**Not executed:**
+- macOS.
+- Windows NativeAOT (no local MSVC).
+- arm64 for the BC probe.
+
+**Probe failures:** the first BC-client→OpenSSL run failed, and a later run hung. Both were script bugs (stdin EOF made `s_server` exit early; process cleanup); they are fixed and re-run.
+
+**Blocked: owner decisions required** (architectural; asked one at a time):
+1. Use P-384 (`SecP384r1MLKEM1024`) as the classical half instead of the proposed X25519.
+2. Implementation:
+   - A: BouncyCastle C# TLS 1.3 (recommended).
+   - B: bundled OpenSSL 3.5 through our own interop.
+   - Or stop Phase 4.
+3. Rekey model: KeyUpdate plus periodic new full handshakes, with resumption disabled.
