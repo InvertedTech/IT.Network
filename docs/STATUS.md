@@ -352,6 +352,7 @@ Observations:
 - Client-side counters were all 0, so the path is `unclassified` (direct after the handshake, with no client punch round and no relay). The listener did count punch rounds.
 - `publicEndPoint` stayed null on every node, so the NAT type is unknown. The likely cause is that all bootstraps share one IP, which gives the NAT sampler too few distinct samples. Not verified.
 - Not covered: CGNAT, cellular, symmetric NAT, and relay through a third peer.
+- Teardown (2026-12-14): the local listeners were stopped, and `az group delete -n itnet-nat-test --yes` completed (`az group exists` returns false). The VM's SSH key stayed in the local session directory and was never committed.
 
 **Memory-safety finding (fixed in fork `6a13dee`):**
 - Symptom: same-NAT `--no-local` connects crashed the client deterministically. Windows exited with 0xC0000374 (heap corruption); Linux printed glibc "double free or corruption" and aborted. Loopback did not reproduce it.
@@ -360,7 +361,8 @@ Observations:
 - Evidence:
   - Regression test `Holepuncher.DestroyReleasingLastOwnerReferenceIsSafe` aborts without the fix ("free(): double free detected in tcache 2") and passes with it.
   - Fork unit suite: 1180 tests, with the same 6 environmental failures.
-  - The real-network scenario now fails cleanly (row above).
+  - The real-network scenario now fails cleanly (row above). With the win-x64 bundle from natprobe run 49210345177 (`2d91530`), Windows → WSL same-NAT `--no-local` also fails cleanly (native -5, exit 2) instead of 0xC0000374.
+  - CI run 49210305397 for `2d91530`: all 6 jobs passed.
 - The same code exists upstream (47e6ee9). Reporting it upstream needs owner approval.
 - The windows-2025 runner and Windows-host bundles above were built before the fix.
 
