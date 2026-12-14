@@ -5,15 +5,16 @@
 | 1 Native foundation | **Gate passed** (linux-x64, win-x64; CI run 49078640539) | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
 | 2 Raw HyperDHT transport | **Gate passed** (owner acceptance 2026-12-14) | See Phase 2 gate assessment below |
 | 3 Cryptography and identity | **Gate passed** (2026-12-15; increments 1–7 including BIP-39 recovery; linux-x64 AOT verified) | See Phase 3 gate assessment below |
-| 4 Secure sessions | **In progress**: protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey. Increments 1–2 implemented (BC provider, KeyUpdate rekey, admission limits, OpenSSL interop, BC review, harness). **Gate blocked** on owner decisions: tier-2 rekey mechanism and delegation exchange | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
+| 4 Secure sessions | **Gate passed** (2026-12-14): protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey. Increments 1–2 implemented (BC provider, KeyUpdate rekey, admission limits, OpenSSL interop, BC review, harness). Owner-approved deferrals: tier-2 rekey (to migration/resumption) and delegation exchange | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
 | 5–8 | Pending | None |
 
 ## Open gates
 - Phase 2 gate passed; CGNAT, cellular and symmetric NAT evidence remain pending opt-in tests. win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13).
 - PQC provider strategy: option A (platform first, BouncyCastle fallback) applied as an assumption pending owner confirmation. See Phase 3.
-- Reviewed secure protocol and PQC provider selection.
+- Secure protocol selected (owner 2026-12-14; see Phase 4).
+- Carried forward from Phase 4 (owner decisions 2026-12-14): tier-2 rekey, a fresh full hybrid handshake spliced under one logical stream, goes to the migration/resumption phase. Delegation exchange in secure sessions is deferred until the delegation format is frozen.
 - Canonical key encodings, root entropy and encrypted file format: v1 frozen (owner 2026-12-13); mnemonic is BIP-39, 24 words (implemented). An independent security review remains a release gate.
-- Rekey thresholds and supported runtime matrix.
+- Supported runtime matrix. (Rekey thresholds accepted 2026-12-14: KeyUpdate after 15 minutes or 1 GiB.)
 - Package names, publishing credentials and original code license (repo currently contains an AGPL-3.0 LICENSE).
 - Identity disclosure policy not separately approved; no additional concealment features.
 
@@ -1046,8 +1047,16 @@ Started on the owner instruction "finish all of phase 4 if you can, unless you n
 | Hybrid establishment | Met | `SecP384r1MLKEM1024` only; verified via OpenSSL `Negotiated TLS1.3 group` and the provider's post-handshake re-check |
 | Wrong identity, replay, downgrade, malformed handshake, limits tests | Met | Increment 1 tests, plus OpenSSL wrong-identity and downgrade cases, admission, rate and blocking tests |
 | Raw legacy cannot enter secure APIs | Met | Plaintext and non-TLS peers are rejected; a raw HyperDHT client is refused by the secure listener; `SecureSession` is only created by a completed handshake; Security has no HyperDHT dependency (architecture tests) |
-| Work item "rekey": two-tier (owner decision 3) | **Partial; owner decision needed** | Tier 1 (KeyUpdate) done. Tier 2 (a periodic fresh full hybrid handshake under one uninterrupted logical stream) is **not implemented**. TLS 1.3 has no renegotiation, so it needs a session-layer splice or framing mechanism. That overlaps with migration and resumption (docs/04: Network owns migration). This is an architectural choice |
-| Delegation exchange inside sessions | **Owner decision needed** | `AuthenticatedPeer.Delegation` is always null; trust is evaluated on the device key |
-| Platforms | Partial | Windows, Linux x64, NativeAOT win-x64, linux-x64, linux-arm64 (CI). macOS: **not executed** (runner queue) |
+| Work item "rekey": two-tier (owner decision 3) | **Met for Phase 4 (tier 2 deferred by owner decision 2026-12-14)** | Tier 1 (KeyUpdate) done. Tier 2 (a periodic fresh full hybrid handshake under one uninterrupted logical stream) is **not implemented**. TLS 1.3 has no renegotiation, so it needs a session-layer splice or framing mechanism. That overlaps with migration and resumption (docs/04: Network owns migration). This is an architectural choice. **Owner decision (option a):** tier 2 is deferred to the migration/resumption phase and built there as one shared mechanism that splices a new session under a logical stream. Until then, sessions rekey with KeyUpdate only; nothing claims or simulates tier 2 |
+| Delegation exchange inside sessions | **Deferred (owner decision 2026-12-14)** | Phase 4 authenticates root ML-DSA-87 identities only. `AuthenticatedPeer.Delegation` is always null and trust is evaluated on the presented key. Delegation exchange is deferred until the delegation format is frozen |
+| Platforms | Partial | Windows, Linux x64, NativeAOT win-x64, linux-x64, linux-arm64 (CI). macos-15 managed tests passed in CI runs 49384314030 and 49402876699 (non-blocking). osx-arm64 NativeAOT: **not executed** (runner queue) |
 
-**Gate: not passed yet.** Phase 4 is blocked on the owner's tier-2 rekey decision (and the delegation decision). No tier-2 behavior is simulated.
+**Gate: passed (2026-12-14)**, with the owner-approved deferrals above (tier-2 rekey and delegation exchange). Evidence: CI run 49402876699 and the local runs above.
+
+**Owner decisions 2026-12-14:**
+1. Tier-2 rekey: option (a), deferred to the migration/resumption phase as a shared session-splice mechanism. Options (b), designing session framing now, and (c), a lifetime/byte cap that forces reconnect, were not chosen.
+2. Delegation exchange: deferred; root identities only in Phase 4.
+3. Autopilot defaults accepted:
+   - `HandshakeLimits`: 64 concurrent, 50/s inbound, 30 per endpoint per minute, 5 failures → 5-minute block, 10,000 tracked endpoints.
+   - Limits apply to inbound handshakes only, and the per-endpoint key is the IP address.
+   - KeyUpdate after 15 minutes or 1 GiB.
