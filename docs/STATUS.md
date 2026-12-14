@@ -683,7 +683,28 @@ It ran under both the default provider set and a managed-only provider set.
     | CI run 49330066944 (`4b9a9db`), all 6 jobs | ubuntu-24.04 x64/arm64, macos-15, windows-2025, native linux-x64/win-x64 | **Passed** with SDK 10.0.405 from `global.json` |
     | Docker bootstrap image build | Not executed | Digests verified only by registry lookup |
   - Release note (pending, for 06-release work): framework-dependent consumers need runtime 10.0.14 or later to get the Brotli fix.
-- **Pending:** an AOT job in CI (including win-x64).
+- **NativeAOT CI job (owner decision 2026-12-14: option A, all four runner RIDs).**
+  - The new `tests/IT.Network.AotSmoke` replaces the throwaway app. It is in the solution and built with JIT by the managed jobs; `dotnet test` ignores it because it is not a test project.
+  - It prints the provider resolved for each algorithm, then checks:
+    - ML-DSA-87 delegation sign, verify and tamper rejection.
+    - ML-KEM-1024.
+    - X25519.
+    - Each of these for both the default and the managed-only provider sets.
+    - The Argon2id key file round trip and wrong-passphrase rejection.
+    - A peer ID text round trip.
+  - Any failure exits with 1.
+  - New CI job `aot-smoke`, one per RID (linux-x64, linux-arm64, win-x64, osx-arm64):
+    - Locked restore without `-r`; `RuntimeIdentifiers` in the smoke project puts every RID in its lock file.
+    - `dotnet publish -r <rid> --no-restore` with PublishAot and warnings as errors.
+    - Runs the native binary.
+  - A first attempt with `publish -r` (which restores implicitly) failed locked restore with NU1004: the `-r` flowed to the RID-agnostic library lock files. Fixed by restoring separately.
+  - Local results:
+
+    | Command | Platform | Result |
+    |---|---|---|
+    | `dotnet run --project tests/IT.Network.AotSmoke -c Release` (JIT) | Windows | All checks PASS |
+    | `dotnet restore` then `dotnet publish tests/IT.Network.AotSmoke -c Release -r linux-x64 --no-restore` with `GITHUB_ACTIONS=true` (locked mode) | WSL, SDK 10.0.405 | **Passed**: no warnings; ELF x86-64, 2.6 MB; all checks PASS; exit 0 |
+    | win-x64, linux-arm64, osx-arm64 | Local | Not executed locally; CI only |
 
 ### Increment 6: harness identity controls (2026-12-15)
 The Avalonia harness has a new "Post-quantum identity" panel, backed by `IdentitySession` (`apps/IT.Network.TestHarness`). It can:
@@ -728,6 +749,5 @@ Code review found one issue, now fixed. Closing the window during a background g
 
 ### Next action
 - Mnemonic recovery: **owner decision 2026-12-13: BIP-39, 24 words (256-bit entropy = the ML-DSA-87 seed).** Not yet implemented; verify the BIP-39 English wordlist licence first.
-- Owner decisions needed:
-  - Whether to add a NativeAOT CI job.
-- Remaining Phase 3 work: none that can be implemented without the owner (see the gate assessment).
+- No owner decisions outstanding for Phase 3. The SDK bump, NativeAOT CI and format freeze are resolved.
+- Remaining Phase 3 work: BIP-39 mnemonic recovery (the last unmet gate item), then a final gate assessment.

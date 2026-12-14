@@ -133,4 +133,35 @@ jobs:
         shell: pwsh
         run: native/consumer-test.ps1 -WorkDir "$env:RUNNER_TEMP/consumer"
 
+  aot-smoke:
+    name: Native AOT smoke (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, rid: linux-x64 }
+          - { os: ubuntu-24.04-arm, rid: linux-arm64 }
+          - { os: windows-2025, rid: win-x64 }
+          - { os: macos-15, rid: osx-arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Restore without -r: the smoke app's RuntimeIdentifiers cover every RID; libraries stay RID-agnostic in their lock files.
+      - name: Restore (locked)
+        run: dotnet restore tests/IT.Network.AotSmoke --locked-mode
+
+      - name: Publish (PublishAot, warnings as errors)
+        run: dotnet publish tests/IT.Network.AotSmoke -c Release -r ${{ matrix.rid }} --no-restore -o aot-out
+
+      - name: Run the AOT binary (non-zero exit on any failed check)
+        shell: bash
+        run: ./aot-out/IT.Network.AotSmoke
+
   # Not yet implemented (docs/STATUS.md): other RIDs, packaging.

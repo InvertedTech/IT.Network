@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Native AOT smoke app: CI publishes it with PublishAot per RID and runs it (docs/05-harness.md). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Listed so the lock file covers every RID that CI publishes in locked mode. -->
+    <RuntimeIdentifiers>linux-x64;linux-arm64;win-x64;osx-arm64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\IT.Identity\IT.Identity.csproj" />
+  </ItemGroup>
+
+</Project>
