@@ -254,10 +254,10 @@ The first local-testnet run of the isolation probe failed, which exposed two ups
   - Runs a JS 6.37.0 server and a JS 6.29.1 client in `node:24.21.0-bookworm-slim` containers (digest-pinned). They exchange a verified 64 KiB echo through the bootstrap.
   - Finally checks that SIGTERM gives exit 0.
   - Passed twice in WSL Ubuntu with Docker Desktop. It is added to the CI linux-x64 job.
-- **Deviation:**
+- **Deviation (resolved by fork `8c96802`, see below):**
   - The C++ bootstrapper binds the advertised host, while JS binds 0.0.0.0.
   - Docker therefore needs host networking or a fixed IP on a user-defined network.
-  - Port publishing through Docker NAT is documented as unsupported and untested.
+  - Port publishing through Docker NAT was documented as unsupported and untested. `--bind` now covers it (still untested).
 - **Finding (NAT traversal, not caused by the bootstrap):**
   - On a flat Docker bridge, JS peers that declare themselves firewalled (the default) complete the handshake through the relay path, but the data stream then times out; tcpdump showed the server receiving data packets and never acking.
   - The result is the same with a pure-JS bootstrapper, extra DHT nodes, same-version peers and small payloads.
@@ -296,6 +296,25 @@ The first local-testnet run of the isolation probe failed, which exposed two ups
   - The isolation test passed.
 - win-x64: the package-layout consumer test passed.
 - The managed jobs passed on ubuntu-24.04 x64/arm64, windows-2025 and macos-15.
+
+### Real-NAT test preparation (2026-12-14, in progress)
+Owner approvals for the NAT evidence work, given one at a time:
+- Use the existing `az` session to create one Standard_B2s Ubuntu 24.04 VM in a dedicated resource group `itnet-nat-test`. It has a static public IPv4, UDP 49737 open, and key-only SSH restricted to the owner's IP. Nothing else is touched, and the group is deleted after the test.
+- A fork patch separating the bootstrap bind address from the advertised address (option a), so our own bootstrap runs on the VM behind Azure's 1:1 NAT.
+- A headless `apps/IT.Network.NatProbe` CLI with a manual (workflow_dispatch) workflow building win-x64/linux-x64 zips.
+- Devices: this workstation only (behind its home NAT), the Azure VM, and a GitHub-hosted runner. Cellular CGNAT stays pending.
+
+Fork `8c96802` (bind address):
+- `HyperDHT::bootstrapper` takes an optional IPv4 `bind_host`; `hyperdht_create_bootstrapper` uses a non-empty `opts->host` as the bind address. The default (bind the advertised host) is unchanged, and the C ABI is unchanged.
+- Fork tests: `CAPI.BootstrapperBindsSeparateAddress` advertises 192.0.2.1, binds 0.0.0.0 and is pinged over loopback; the legacy default still fails to bind the non-local address. `HyperDHT.BootstrapperRejectsInvalidInputs` covers an IPv6 or invalid bind host.
+- Fork unit suite (WSL, `ctest -L unit`): 1179 tests, the same 6 environmental failures and no new ones.
+- Managed: `HyperDhtNode.CreateBootstrapperAsync(..., bindAddress)`. The bootstrap app gets `--bind`/`ITNET_BOOTSTRAP_BIND`. New tests: `Bootstrapper_binds_a_separate_address_and_advertises_its_endpoint` and the IPv6 bind rejection.
+- Bug fixed: the bootstrap app did not catch `HyperDhtNativeException`, so a bind failure crashed with exit 134 instead of the documented exit 70.
+- Evidence:
+  - WSL `native/verify-linux.sh`: Native 16/16; HyperDHT 22 passed and 6 skipped (the JS oracle tests; Node.js is not installed in this WSL, and CI runs them); Harness 10/10.
+  - Bindings drift: none.
+  - App, end to end in WSL: `--host 192.0.2.1` without `--bind` exits 70 (`address not available`); `--bind 0.0.0.0` logs "advertising 192.0.2.1:49811 (bound 0.0.0.0:49811)" and SIGINT exits cleanly; `--bind ::1` exits 64.
+  - Windows Release build: 0 warnings.
 
 ### Phase 2 gate assessment (2026-12-14)
 | Criterion | State | Evidence |

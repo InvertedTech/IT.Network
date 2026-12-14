@@ -25,17 +25,19 @@ Exit codes: `0` clean shutdown (SIGTERM/SIGINT), `1` unhealthy (`--healthcheck`)
 Every 10 s the service queries the node through the native event loop and atomically rewrites the heartbeat file.
 A hung loop therefore stops the heartbeat and the health check fails.
 
-## Network requirement: the node binds its advertised address
+## Network requirement: advertised address and bind address
 
-The C++ bootstrapper (`HyperDHT::bootstrapper` in the pinned hyperdht-cpp fork) binds the socket to `--host` and
-derives its DHT node id from `host:port`. JS dht-rpc instead binds `0.0.0.0` and uses the host only for its id.
-`--host` must therefore be an address assigned to the machine or container **and** the address peers use. This
-deviation from JS is recorded in docs/STATUS.md as a possible future fork patch.
+The node derives its DHT node id from `--host:--port`, and peers must reach it at exactly that address. By default it
+also binds `--host`, which therefore has to be assigned to the machine or container. When the advertised address is not
+local (behind 1:1 NAT: a cloud VM's public IP, or a port published through Docker's NAT), pass `--bind` (for example
+`0.0.0.0` or the private address) so that the node binds that address while still advertising `--host`. This matches
+JS dht-rpc, which binds `0.0.0.0` and uses the host only for its id; the `--bind` support comes from an IT.Network fork
+patch (native/patches.md).
 
-Supported container layouts:
+Container layouts:
 
-- **Host networking** (Linux): `docker run --network host itnet-bootstrap --host <public-ipv4>`, where the host owns
-  the public address.
+- **Host networking** (Linux): `docker run --network host itnet-bootstrap --host <public-ipv4>` when the host owns the
+  public address, or add `--bind 0.0.0.0` when the host sits behind 1:1 NAT (for example a cloud VM).
 - **User-defined bridge with a fixed IP** that peers reach directly (same bridge, or routed without NAT):
 
   ```sh
@@ -43,9 +45,8 @@ Supported container layouts:
   docker run -d --name bootstrap --network itnet --ip 10.231.37.10 itnet-bootstrap --host 10.231.37.10
   ```
 
-Publishing the port through Docker's NAT (`-p 49737:49737/udp` on the default bridge) is not supported: the
-container cannot bind the host's public address, so the advertised host and the bound address cannot both be correct.
-This layout has not been tested.
+- **Published port** (`-p 49737:49737/udp`): `--host <host-public-ipv4> --bind 0.0.0.0`. The container and host ports
+  must be identical because the id is derived from the advertised port. This layout is not yet tested.
 
 ## Build and test
 

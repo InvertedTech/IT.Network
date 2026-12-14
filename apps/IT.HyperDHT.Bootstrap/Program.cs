@@ -49,9 +49,9 @@ using var sigint = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
 
 try
 {
-    await using var node = await HyperDhtNode.CreateBootstrapperAsync(settings!.EndPoint, loggerFactory: loggerFactory, cancellationToken: shutdown.Token);
+    await using var node = await HyperDhtNode.CreateBootstrapperAsync(settings!.EndPoint, bindAddress: settings.BindAddress, loggerFactory: loggerFactory, cancellationToken: shutdown.Token);
     var state = await node.GetStateAsync(shutdown.Token);
-    BootstrapLog.Started(logger, settings.EndPoint.ToString(), state.Port);
+    BootstrapLog.Started(logger, settings.EndPoint.ToString(), settings.BindAddress?.ToString() ?? settings.EndPoint.Address.ToString(), state.Port);
 
     while (!shutdown.IsCancellationRequested)
     {
@@ -76,7 +76,7 @@ catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
     return 0;
 }
 catch (Exception ex) when (ex is HyperDhtException or ArgumentException or OperationCanceledException or IOException or UnauthorizedAccessException
-                               or IT.HyperDHT.Native.HyperDhtNativeUnavailableException or DllNotFoundException or EntryPointNotFoundException)
+                               or IT.HyperDHT.Native.HyperDhtNativeException or IT.HyperDHT.Native.HyperDhtNativeUnavailableException or DllNotFoundException or EntryPointNotFoundException)
 {
     BootstrapLog.Failed(logger, ex);
     return 70;
@@ -94,8 +94,8 @@ void Stop(PosixSignalContext context)
 
 internal static partial class BootstrapLog
 {
-    [LoggerMessage(1, LogLevel.Information, "Bootstrap node listening on {EndPoint} (bound UDP port {Port})")]
-    public static partial void Started(ILogger logger, string endPoint, int port);
+    [LoggerMessage(1, LogLevel.Information, "Bootstrap node advertising {EndPoint} (bound {BindAddress}:{Port})")]
+    public static partial void Started(ILogger logger, string endPoint, string bindAddress, int port);
 
     [LoggerMessage(2, LogLevel.Debug, "Heartbeat: online={Online} bootstrapped={Bootstrapped} port={Port}")]
     public static partial void Heartbeat(ILogger logger, bool online, bool bootstrapped, int port);

@@ -78,5 +78,6 @@ public sealed class OptionsValidationTests
     {
         await Assert.ThrowsAsync<ArgumentException>(() => HyperDhtNode.CreateBootstrapperAsync(new IPEndPoint(IPAddress.Any, 49737), cancellationToken: TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<ArgumentException>(() => HyperDhtNode.CreateBootstrapperAsync(new IPEndPoint(IPAddress.Loopback, 0), cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ArgumentException>(() => HyperDhtNode.CreateBootstrapperAsync(new IPEndPoint(IPAddress.Loopback, 49737), bindAddress: IPAddress.IPv6Any, cancellationToken: TestContext.Current.CancellationToken));
     }
 }

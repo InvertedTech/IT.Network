@@ -23,4 +23,10 @@ internal sealed class HyperDhtNativeConfig
 
     /// <summary>Creates the node with <c>hyperdht_create_bootstrapper</c> (fixed host and port, no upstream bootstrap).</summary>
     public bool Bootstrapper { get; init; }
+
+    /// <summary>
+    /// Bootstrapper only: IPv4 bind address passed as <c>opts.host</c> (IT.Network fork). <see langword="null"/> binds
+    /// <see cref="Host"/>, the advertised address.
+    /// </summary>
+    public string? BootstrapperBindHost { get; init; }
 }

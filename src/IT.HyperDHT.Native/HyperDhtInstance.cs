@@ -144,6 +144,7 @@ internal sealed class HyperDhtInstance : IAsyncDisposable
 
         // hyperdht_create borrows these strings only for the duration of the call.
         var host = config.Host is null ? 0 : Marshal.StringToCoTaskMemUTF8(config.Host);
+        var bindHost = config.BootstrapperBindHost is null ? 0 : Marshal.StringToCoTaskMemUTF8(config.BootstrapperBindHost);
         var nodes = new nint[config.BootstrapNodes.Count];
         hyperdht_s* dht;
         try
@@ -157,6 +158,7 @@ internal sealed class HyperDhtInstance : IAsyncDisposable
             {
                 if (config.Bootstrapper)
                 {
+                    opts.host = (sbyte*)bindHost;
                     dht = HyperDhtNative.hyperdht_create_bootstrapper(loop.Loop, (sbyte*)host, config.Port, &opts);
                 }
                 else
@@ -171,6 +173,7 @@ internal sealed class HyperDhtInstance : IAsyncDisposable
         finally
         {
             Marshal.FreeCoTaskMem(host);
+            Marshal.FreeCoTaskMem(bindHost);
             foreach (var node in nodes)
             {
                 Marshal.FreeCoTaskMem(node);

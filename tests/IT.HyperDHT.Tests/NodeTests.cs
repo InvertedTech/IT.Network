@@ -259,6 +259,26 @@ public sealed class NodeTests
         Assert.Equal(network.BootstrapEndPoint.Port, bootstrapState.Port);
     }
 
+    [Fact]
+    public async Task Bootstrapper_binds_a_separate_address_and_advertises_its_endpoint()
+    {
+        NativeTestEnvironment.RequireNativeOrSkip();
+        var port = NativeTestEnvironment.FreeLoopbackPort();
+
+        // 192.0.2.1 (TEST-NET-1) is not local: without the separate bind address the bind fails.
+        var advertised = new IPEndPoint(IPAddress.Parse("192.0.2.1"), port);
+        await using var bootstrapper = await HyperDhtNode.CreateBootstrapperAsync(advertised, bindAddress: IPAddress.Loopback, cancellationToken: Ct).WaitAsync(Timeout, Ct);
+        var bootstrapState = await bootstrapper.GetStateAsync(Ct).WaitAsync(Timeout, Ct);
+        Assert.Equal(port, bootstrapState.Port);
+        Assert.Equal(advertised, bootstrapState.PublicEndPoint);
+
+        var options = new HyperDhtNodeOptions { BindAddress = IPAddress.Loopback };
+        options.BootstrapNodes.Add(new IPEndPoint(IPAddress.Loopback, port));
+        await using var node = await HyperDhtNode.CreateAsync(options, cancellationToken: Ct).WaitAsync(Timeout, Ct);
+        await node.WaitForBootstrappedAsync(Ct).WaitAsync(Timeout, Ct);
+        Assert.True((await node.GetStateAsync(Ct).WaitAsync(Timeout, Ct)).IsBootstrapped);
+    }
+
     private static async Task<byte[]> ReadExactlyAsync(Stream stream, int length)
     {
         var buffer = new byte[length];

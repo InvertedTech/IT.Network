@@ -103,16 +103,20 @@ public sealed class HyperDhtNode : IAsyncDisposable
     }
 
     /// <summary>
-    /// Creates a bootstrap node for a private network. It is persistent and not firewalled, binds the fixed
+    /// Creates a bootstrap node for a private network. It is persistent and not firewalled, advertises the fixed
     /// <paramref name="endPoint"/>, derives its node id from that address, and has no upstream bootstrap list. Join
     /// further bootstrap nodes of the same network with <see cref="AddNodeAsync"/>.
     /// </summary>
     /// <param name="endPoint">A concrete IPv4 address (not 0.0.0.0) that peers use to reach this node, and a non-zero port.</param>
     /// <param name="connectionKeepAlive">Optional connection keep-alive interval.</param>
+    /// <param name="bindAddress">
+    /// Optional IPv4 address to bind (0.0.0.0 allowed) when the advertised address is not local, for example a cloud VM
+    /// or container behind 1:1 NAT. <see langword="null"/> binds the advertised address.
+    /// </param>
     /// <param name="loggerFactory">Optional logger factory.</param>
     /// <param name="cancellationToken">Cancels creation before the native node starts.</param>
-    /// <exception cref="ArgumentException">The endpoint is not a concrete IPv4 address with a non-zero port.</exception>
-    public static Task<HyperDhtNode> CreateBootstrapperAsync(IPEndPoint endPoint, TimeSpan? connectionKeepAlive = null, ILoggerFactory? loggerFactory = null, CancellationToken cancellationToken = default)
+    /// <exception cref="ArgumentException">The endpoint is not a concrete IPv4 address with a non-zero port, or the bind address is not IPv4.</exception>
+    public static Task<HyperDhtNode> CreateBootstrapperAsync(IPEndPoint endPoint, TimeSpan? connectionKeepAlive = null, IPAddress? bindAddress = null, ILoggerFactory? loggerFactory = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(endPoint);
         if (endPoint.AddressFamily != AddressFamily.InterNetwork || endPoint.Address.Equals(IPAddress.Any) || endPoint.Port == 0)
@@ -120,10 +124,16 @@ public sealed class HyperDhtNode : IAsyncDisposable
             throw new ArgumentException("A bootstrapper needs a concrete IPv4 address and a non-zero port.", nameof(endPoint));
         }
 
+        if (bindAddress is not null && bindAddress.AddressFamily != AddressFamily.InterNetwork)
+        {
+            throw new ArgumentException("The bind address must be IPv4.", nameof(bindAddress));
+        }
+
         var config = new HyperDhtNativeConfig
         {
             Bootstrapper = true,
             Host = endPoint.Address.ToString(),
+            BootstrapperBindHost = bindAddress?.ToString(),
             Port = (ushort)endPoint.Port,
             ConnectionKeepAliveMilliseconds = ToMilliseconds(connectionKeepAlive),
         };
