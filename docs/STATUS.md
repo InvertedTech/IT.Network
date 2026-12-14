@@ -705,7 +705,7 @@ Code review found one issue, now fixed. Closing the window during a background g
 | Canonical encoding tests | Met | Increments 2 and 4: peer ID, delegation and revocation decode/encode round trips, plus trailing-data and non-canonical rejection |
 | Delegation and revocation checks | Met | Increments 4 and 5: expiry, revocation, a wrong primary, tampering, a revoked device without a delegation |
 | No public identity signing API | Met | `IdentityKey.Sign` is internal; only domain-separated delegation and revocation issuers sign |
-| Unresolved format choices documented before freezing | Documented; **freeze pending owner** | Unfrozen proposals: suite ID and fingerprint layout, key file layout and limits, content-type naming, delegation and revocation layouts and signing contexts, trust API semantics, provider strategy option A |
+| Unresolved format choices documented before freezing | **Met (owner decision 2026-12-13)**: v1 frozen for suite ID and fingerprint, key file layout and limits, content-type naming, delegation record and context, revocation record and context. Trust API semantics and provider strategy option A remain proposals until the Phase 4 gate. Frozen means stable, not security-reviewed; an independent review stays a release gate | Increment sections above document every layout, context and limit |
 
 **Gate result: NOT PASSED.** Every implementable item is met. Two owner actions remain: choosing the mnemonic format (which unblocks deterministic recovery) and reviewing and freezing the formats. Phase 4 does not start until these are resolved or the owner revises the scope.
 
