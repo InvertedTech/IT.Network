@@ -359,7 +359,9 @@
           "IT.HyperDHT": "[0.0.0-dev, )",
           "IT.Identity": "[0.0.0-dev, )",
           "IT.Network": "[0.0.0-dev, )",
-          "IT.Network.Security": "[0.0.0-dev, )"
+          "IT.Network.Discovery": "[0.0.0-dev, )",
+          "IT.Network.Security": "[0.0.0-dev, )",
+          "IT.Network.Swarm": "[0.0.0-dev, )"
         }
       },
       "Avalonia": {

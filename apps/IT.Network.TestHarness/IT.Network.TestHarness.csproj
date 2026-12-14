@@ -23,6 +23,8 @@
     <ProjectReference Include="..\..\src\IT.HyperDHT\IT.HyperDHT.csproj" />
     <ProjectReference Include="..\..\src\IT.Identity\IT.Identity.csproj" />
     <ProjectReference Include="..\..\src\IT.Network.Security\IT.Network.Security.csproj" />
+    <ProjectReference Include="..\..\src\IT.Network.Discovery\IT.Network.Discovery.csproj" />
+    <ProjectReference Include="..\..\src\IT.Network.Swarm\IT.Network.Swarm.csproj" />
   </ItemGroup>
 
 </Project>

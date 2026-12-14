@@ -49,7 +49,13 @@ internal sealed class RawNodeSession : IAsyncDisposable
     /// <summary>Raised when node, listener or connection state changes. May be raised on any thread.</summary>
     public event Action? Changed;
 
+    /// <summary>Raised (and awaited) before the node is stopped, so components built on it shut down first.</summary>
+    public event Func<Task>? Stopping;
+
     public bool IsRunning => _node is not null;
+
+    /// <summary>The running node, for components layered on it (the swarm).</summary>
+    public HyperDhtNode? Node => _node;
 
     public bool IsListening => _server is not null;
 
@@ -300,6 +306,14 @@ internal sealed class RawNodeSession : IAsyncDisposable
 
     public async Task StopAsync()
     {
+        if (Stopping is { } stopping)
+        {
+            foreach (var dependent in stopping.GetInvocationList().Cast<Func<Task>>())
+            {
+                await dependent();
+            }
+        }
+
         var lifetime = Interlocked.Exchange(ref _lifetime, null);
         if (lifetime is not null)
         {
@@ -628,7 +642,7 @@ internal sealed class PeerConnection : IAsyncDisposable
     }
 
     // A raw stream has no message boundaries; each read chunk is shown as UTF-8 text, or hex if it is not valid UTF-8.
-    private static string Describe(ReadOnlySpan<byte> chunk)
+    internal static string Describe(ReadOnlySpan<byte> chunk)
     {
         try
         {

@@ -10,6 +10,7 @@ using IT.HyperDHT;
 using IT.HyperDHT.Native;
 using IT.Identity;
 using IT.Network.Security;
+using IT.Network.Swarm;
 
 namespace IT.Network.TestHarness;
 
@@ -17,6 +18,7 @@ internal sealed partial class MainWindow : Window
 {
     private const int MaxLogLines = 500;
     private readonly RawNodeSession _session = new();
+    private readonly SwarmSession _swarm;
     private readonly IdentitySession _identity = new();
     private readonly Queue<string> _log = new();
     private readonly DispatcherTimer _stateTimer = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -26,8 +28,11 @@ internal sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _swarm = new SwarmSession(_session);
         _session.Log += line => Dispatcher.UIThread.Post(() => AppendLog(line));
         _session.Changed += () => Dispatcher.UIThread.Post(RefreshControls);
+        _swarm.Log += line => Dispatcher.UIThread.Post(() => AppendLog(line));
+        _swarm.Changed += () => Dispatcher.UIThread.Post(RefreshControls);
         _stateTimer.Tick += async (_, _) => await RefreshStateAsync();
         ShowNativeStatus();
         ProvidersText.Text = "Crypto providers: " + string.Join(" | ", _identity.DescribeProviders());
@@ -165,6 +170,54 @@ internal sealed partial class MainWindow : Window
 
     private void OnCancelClicked(object? sender, RoutedEventArgs e) => _operation?.Cancel();
 
+    private SwarmTopicKind SelectedTopicKind => (SwarmTopicKind)Math.Max(0, TopicKindBox.SelectedIndex);
+
+    private SwarmJoinMode SelectedJoinMode => JoinModeBox.SelectedIndex switch
+    {
+        1 => SwarmJoinMode.Server,
+        2 => SwarmJoinMode.Client,
+        _ => SwarmJoinMode.Both,
+    };
+
+    private async void OnStartSwarmClicked(object? sender, RoutedEventArgs e) => await RunAsync("Starting swarm", _ =>
+    {
+        _swarm.Start(_identity.CopyKey());
+        return Task.CompletedTask;
+    });
+
+    private async void OnStopSwarmClicked(object? sender, RoutedEventArgs e) => await RunAsync("Stopping swarm", _ => _swarm.StopAsync());
+
+    private async void OnAnnounceSelfClicked(object? sender, RoutedEventArgs e) => await RunAsync("Announcing own peer topic", _swarm.AnnounceSelfAsync);
+
+    private void OnGenerateSecretClicked(object? sender, RoutedEventArgs e)
+    {
+        TopicKindBox.SelectedIndex = (int)SwarmTopicKind.PrivateSecret;
+        TopicBox.Text = SwarmSession.GenerateSecretHex();
+    }
+
+    private async void OnJoinClicked(object? sender, RoutedEventArgs e) => await RunAsync("Joining topic", ct =>
+        _swarm.JoinAsync(SelectedTopicKind, TopicBox.Text ?? string.Empty, SelectedJoinMode, ct));
+
+    private async void OnLeaveClicked(object? sender, RoutedEventArgs e) => await RunAsync("Leaving topic", ct =>
+        _swarm.LeaveAsync(SelectedTopicKind, TopicBox.Text ?? string.Empty, ct));
+
+    private async void OnConnectPeerClicked(object? sender, RoutedEventArgs e) => await RunAsync("Connecting to peer", async ct =>
+        await _swarm.ConnectToPeerAsync(TargetPeerIdBox.Text ?? string.Empty, ct));
+
+    private async void OnSwarmSendClicked(object? sender, RoutedEventArgs e) => await RunAsync("Sending", async ct =>
+    {
+        var peer = SelectedSwarmPeer();
+        var text = SwarmMessageBox.Text ?? string.Empty;
+        await SwarmSession.SendAsync(peer.Peer, text, ct);
+        AppendLog($"[swarm] sent: {text}");
+    });
+
+    private async void OnSwarmDisconnectClicked(object? sender, RoutedEventArgs e) => await RunAsync("Disconnecting", async _ =>
+        await SelectedSwarmPeer().Peer.DisposeAsync());
+
+    private SwarmPeerItem SelectedSwarmPeer() =>
+        SwarmPeersList.SelectedItem as SwarmPeerItem ?? throw new InvalidOperationException("Select a swarm peer first.");
+
     private PeerConnection SelectedConnection() =>
         ConnectionsList.SelectedItem as PeerConnection ?? throw new InvalidOperationException("Select a connection first.");
 
@@ -248,6 +301,27 @@ internal sealed partial class MainWindow : Window
         PeerIdBox.Text = _identity.PeerId?.ToString() ?? string.Empty;
         _ = idle;
         RefreshConnections();
+        RefreshSwarm(running);
+    }
+
+    private void RefreshSwarm(bool nodeRunning)
+    {
+        var swarmRunning = _swarm.IsRunning;
+        StartSwarmButton.IsEnabled = nodeRunning && !swarmRunning && _identity.PeerId is not null;
+        StopSwarmButton.IsEnabled = swarmRunning;
+        AnnounceSelfButton.IsEnabled = swarmRunning;
+        JoinButton.IsEnabled = swarmRunning;
+        LeaveButton.IsEnabled = swarmRunning;
+        ConnectPeerButton.IsEnabled = swarmRunning;
+        SwarmStateText.Text = swarmRunning
+            ? $"Swarm: running as {_swarm.LocalPeer} | transport {_swarm.LocalAddress} | {_swarm.Peers.Count} peers"
+            : "Swarm: stopped";
+        var topics = _swarm.Topics;
+        SwarmTopicsText.Text = topics.Count == 0 ? "Topics: none" : "Topics: " + string.Join("; ", topics);
+        var selected = (SwarmPeersList.SelectedItem as SwarmPeerItem)?.Peer;
+        var items = _swarm.Peers.Select(p => new SwarmPeerItem(p)).ToList();
+        SwarmPeersList.ItemsSource = items;
+        SwarmPeersList.SelectedItem = items.FirstOrDefault(i => ReferenceEquals(i.Peer, selected)) ?? items.FirstOrDefault();
     }
 
     private void RefreshConnections()

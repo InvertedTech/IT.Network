@@ -142,7 +142,7 @@ public sealed class RawNodeSessionTests
         Assert.False(session.IsRunning);
     }
 
-    private static async Task<T> WaitForAsync<T>(Func<T?> probe)
+    internal static async Task<T> WaitForAsync<T>(Func<T?> probe)
         where T : class
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
@@ -158,7 +158,7 @@ public sealed class RawNodeSessionTests
         }
     }
 
-    private static void RequireNativeOrSkip()
+    internal static void RequireNativeOrSkip()
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
         {
@@ -174,7 +174,7 @@ public sealed class RawNodeSessionTests
         HyperDhtNativeLibrary.EnsureLoaded();
     }
 
-    private static int FreeLoopbackPort()
+    internal static int FreeLoopbackPort()
     {
         using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));

@@ -97,10 +97,52 @@
 
         <Border BorderBrush="SteelBlue" BorderThickness="1" Padding="10" CornerRadius="4">
           <StackPanel Spacing="6">
+            <TextBlock Text="Swarm discovery (every admitted peer is post-quantum; legacy raw peers are never admitted)" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="StartSwarmButton" Content="Start swarm (uses the identity above)" Click="OnStartSwarmClicked" IsEnabled="False" />
+              <Button x:Name="StopSwarmButton" Content="Stop swarm" Click="OnStopSwarmClicked" IsEnabled="False" />
+              <Button x:Name="AnnounceSelfButton" Content="Announce own peer topic" Click="OnAnnounceSelfClicked" IsEnabled="False" />
+            </StackPanel>
+            <TextBlock x:Name="SwarmStateText" Text="Swarm: stopped" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ComboBox x:Name="TopicKindBox" SelectedIndex="0" Width="170">
+                <ComboBoxItem Content="Public topic name" />
+                <ComboBoxItem Content="Private secret (hex)" />
+              </ComboBox>
+              <TextBox x:Name="TopicBox" PlaceholderText="Topic name, or 32-1024 byte secret as hex" Width="380" />
+              <Button x:Name="GenerateSecretButton" Content="New secret" Click="OnGenerateSecretClicked" />
+              <ComboBox x:Name="JoinModeBox" SelectedIndex="0" Width="100">
+                <ComboBoxItem Content="Both" />
+                <ComboBoxItem Content="Server" />
+                <ComboBoxItem Content="Client" />
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="JoinButton" Content="Join topic" Click="OnJoinClicked" IsEnabled="False" />
+              <Button x:Name="LeaveButton" Content="Leave topic (keeps connections)" Click="OnLeaveClicked" IsEnabled="False" />
+            </StackPanel>
+            <TextBlock TextWrapping="Wrap" Foreground="Gray"
+                       Text="A private secret is shown so it can be shared out of band; anyone holding it can find and dial this swarm, and the trust policy still decides. Topics and transport addresses are visible to the DHT." />
+            <TextBlock x:Name="SwarmTopicsText" Text="Topics: none" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox x:Name="TargetPeerIdBox" PlaceholderText="Peer ID to find via its peer topic" Width="560" />
+              <Button x:Name="ConnectPeerButton" Content="Connect to peer" Click="OnConnectPeerClicked" IsEnabled="False" />
+            </StackPanel>
+            <ListBox x:Name="SwarmPeersList" Height="90" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox x:Name="SwarmMessageBox" PlaceholderText="Message (UTF-8)" Width="480" />
+              <Button x:Name="SwarmSendButton" Content="Send to selected" Click="OnSwarmSendClicked" />
+              <Button x:Name="SwarmDisconnectButton" Content="Disconnect selected" Click="OnSwarmDisconnectClicked" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border BorderBrush="SteelBlue" BorderThickness="1" Padding="10" CornerRadius="4">
+          <StackPanel Spacing="6">
             <TextBlock Text="Post-quantum secure sessions" FontWeight="SemiBold" />
             <TextBlock x:Name="SecureProviderText" TextWrapping="Wrap" />
             <TextBlock TextWrapping="Wrap" Foreground="Gray"
-                       Text="Trust: open policy (any authenticated peer; the initiator pins the expected peer ID). Symmetric rekey: TLS 1.3 KeyUpdate every 15 min or 1 GiB, or on demand. Periodic fresh hybrid handshakes, delegation exchange, migration, discovery, swarms, multiplexing and relay: unavailable (not implemented)." />
+                       Text="Trust: open policy (any authenticated peer; the initiator pins the expected peer ID). Symmetric rekey: TLS 1.3 KeyUpdate every 15 min or 1 GiB, or on demand. Periodic fresh hybrid handshakes, delegation exchange, migration, LAN (mDNS) discovery, multiplexing and relay: unavailable (not implemented)." />
           </StackPanel>
         </Border>
       </StackPanel>
