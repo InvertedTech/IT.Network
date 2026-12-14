@@ -38,9 +38,9 @@ internal sealed class JsOracle : IAsyncDisposable
     /// Skips unless Node.js and the pinned package for <paramref name="version"/> are installed. With
     /// <c>ITNET_REQUIRE_INTEROP=1</c> a missing oracle fails instead.
     /// </summary>
-    public static void RequireOrSkip(string version)
+    public static void RequireOrSkip(string version, string package = "hyperdht")
     {
-        var reason = FindMissing(version);
+        var reason = FindMissing(version, package);
         if (reason is null)
         {
             return;
@@ -54,7 +54,10 @@ internal sealed class JsOracle : IAsyncDisposable
         Assert.Skip($"JS oracle unavailable: {reason}");
     }
 
-    public static JsOracle Start(string version, IPEndPoint bootstrap, params string[] command)
+    public static JsOracle Start(string version, IPEndPoint bootstrap, params string[] command) => StartScript("oracle.js", "hyperdht", version, bootstrap, command);
+
+    /// <summary>Runs <paramref name="script"/> from tests/interop against the pinned <paramref name="package"/> directory.</summary>
+    public static JsOracle StartScript(string script, string package, string version, IPEndPoint bootstrap, params string[] command)
     {
         var start = new ProcessStartInfo(NodeExecutable)
         {
@@ -63,8 +66,8 @@ internal sealed class JsOracle : IAsyncDisposable
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        start.ArgumentList.Add(Path.Combine(InteropDirectory!, "oracle.js"));
-        start.ArgumentList.Add(PackageDirectory(version));
+        start.ArgumentList.Add(Path.Combine(InteropDirectory!, script));
+        start.ArgumentList.Add(PackageDirectory(package, version));
         start.ArgumentList.Add(bootstrap.Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
         foreach (var arg in command)
         {
@@ -128,7 +131,7 @@ internal sealed class JsOracle : IAsyncDisposable
 
     private static string NodeExecutable => Environment.GetEnvironmentVariable("ITNET_NODE") is { Length: > 0 } node ? node : "node";
 
-    private static string PackageDirectory(string version) => Path.Combine(InteropDirectory!, "hyperdht-" + version);
+    private static string PackageDirectory(string package, string version) => Path.Combine(InteropDirectory!, package + "-" + version);
 
     private string Stderr
     {
@@ -166,17 +169,17 @@ internal sealed class JsOracle : IAsyncDisposable
 
     private string ExitCodeOrNull() => _process.HasExited ? _process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture) : "running";
 
-    private static string? FindMissing(string version)
+    private static string? FindMissing(string version, string package)
     {
         if (InteropDirectory is null)
         {
             return "tests/interop was not found above the test output directory.";
         }
 
-        var package = Path.Combine(PackageDirectory(version), "node_modules", "hyperdht", "package.json");
-        if (!File.Exists(package))
+        var manifest = Path.Combine(PackageDirectory(package, version), "node_modules", package, "package.json");
+        if (!File.Exists(manifest))
         {
-            return $"{package} is missing; run `npm ci --ignore-scripts` in tests/interop/hyperdht-{version}.";
+            return $"{manifest} is missing; run `npm ci --ignore-scripts` in tests/interop/{package}-{version}.";
         }
 
         try

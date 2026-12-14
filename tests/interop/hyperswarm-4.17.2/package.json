@@ -1,0 +1,9 @@
+{
+  "name": "itnet-interop-hyperswarm-4-17-2",
+  "private": true,
+  "description": "Test-only JS Hyperswarm oracle for IT.Network discovery interoperability tests. Not shipped.",
+  "license": "MIT",
+  "dependencies": {
+    "hyperswarm": "4.17.2"
+  }
+}

@@ -68,14 +68,14 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Node.js is only the pinned JS hyperdht interop oracle for tests (tests/interop); never used in production.
+      # Node.js is only the pinned JS hyperdht/hyperswarm interop oracle for tests (tests/interop); never used in production.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.21.0
 
-      - name: Install pinned JS interop oracles (hyperdht 6.29.1, 6.37.0)
+      - name: Install pinned JS interop oracles (hyperdht 6.29.1, 6.37.0; hyperswarm 4.17.2)
         shell: bash
-        run: for d in tests/interop/hyperdht-*/; do (cd "$d" && npm ci --ignore-scripts --no-audit --no-fund); done
+        run: for d in tests/interop/hyperdht-*/ tests/interop/hyperswarm-*/; do (cd "$d" && npm ci --ignore-scripts --no-audit --no-fund); done
 
       - name: Install native build dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build pkg-config make clang strace
@@ -115,14 +115,14 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Node.js is only the pinned JS hyperdht interop oracle for tests (tests/interop); never used in production.
+      # Node.js is only the pinned JS hyperdht/hyperswarm interop oracle for tests (tests/interop); never used in production.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.21.0
 
-      - name: Install pinned JS interop oracles (hyperdht 6.29.1, 6.37.0)
+      - name: Install pinned JS interop oracles (hyperdht 6.29.1, 6.37.0; hyperswarm 4.17.2)
         shell: bash
-        run: for d in tests/interop/hyperdht-*/; do (cd "$d" && npm ci --ignore-scripts --no-audit --no-fund); done
+        run: for d in tests/interop/hyperdht-*/ tests/interop/hyperswarm-*/; do (cd "$d" && npm ci --ignore-scripts --no-audit --no-fund); done
 
       # vcpkg pinned via native/vcpkg/vcpkg.json; libhyperdht built with clang-cl; ITNET_REQUIRE_NATIVE=1.
       - name: Native build, linkage checks, ABI probe and tests

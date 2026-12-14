@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\IT.HyperDHT\IT.HyperDHT.csproj" />
+    <ProjectReference Include="..\..\src\IT.Network.Swarm\IT.Network.Swarm.csproj" />
   </ItemGroup>
 
 </Project>
