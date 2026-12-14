@@ -4,7 +4,7 @@
 |---|---|---|
 | 1 Native foundation | **Gate passed** (linux-x64, win-x64; CI run 49078640539) | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
 | 2 Raw HyperDHT transport | **Gate passed** (owner acceptance 2026-12-14) | See Phase 2 gate assessment below |
-| 3 Cryptography and identity | **In progress** (increments 1–4: crypto providers, peer IDs, key files, device delegation; mnemonic blocked on owner) | See Phase 3 below |
+| 3 Cryptography and identity | **In progress** (increments 1–6: crypto providers, peer IDs, key files, device delegation, trust hooks, harness identity; linux-x64 AOT verified; mnemonic blocked on owner) | See Phase 3 below |
 | 4–8 | Pending | None |
 
 ## Open gates
@@ -667,9 +667,36 @@ It ran under both the default provider set and a managed-only provider set.
 - **Release action:** before any release, update `global.json` to an SDK that carries runtime 10.0.14 or later. The pin uses `rollForward: disable`, so this needs an owner-approved SDK bump and CI image check.
 - **Pending:** an AOT job in CI (including win-x64).
 
+### Increment 6: harness identity controls (2026-12-15)
+The Avalonia harness has a new "Post-quantum identity" panel, backed by `IdentitySession` (`apps/IT.Network.TestHarness`). It can:
+- Generate an ML-DSA-87 identity.
+- Save it as an encrypted key file (Argon2id default parameters, content type `it.identity.primary.mldsa87`, atomic write).
+- Load it with a passphrase.
+- Show the peer ID.
+- Show the provider resolved for each algorithm ("unavailable" when none).
+
+The seed is never displayed, and the UTF-8 passphrase bytes and exported seed are zeroed after use. The panel states that connections remain classical until Phase 4. The Ed25519 panel is renamed "Transport key (Ed25519, classical)" to avoid confusion. Delegation creation and trust status are not exposed in the UI yet; trust status needs authenticated sessions (Phase 4).
+
+| Command | Platform | Result |
+|---|---|---|
+| `dotnet build IT.Network.slnx -c Release` | Windows | 0 warnings, 0 errors |
+| `dotnet test --project tests/IT.Network.TestHarness.Tests -c Release --no-build` | Windows | 14 total, 13 passed, 1 skipped (native) |
+| `dotnet test --solution IT.Network.slnx -c Release --no-build` | Windows | 172 total, 133 passed, 0 failed, 39 skipped |
+| Launch `IT.Network.TestHarness.exe` for 8 s | Windows | Window "IT.Network Test Harness" opened and stayed running (launch smoke only; no interaction automated) |
+
+New tests:
+- A save/load round trip keeps the peer ID.
+- A wrong passphrase gives `AuthenticationFailed` and leaves no identity loaded.
+- The file does not contain the peer ID in plain text.
+- Save without an identity or passphrase fails.
+- Every algorithm has a provider line.
+- Generating after dispose keeps no key.
+
+Code review found one issue, now fixed. Closing the window during a background generate or load could store a new key in an already-disposed session, so its seed would never be cleared. `IdentitySession` now takes a lock, and a key that arrives after dispose is disposed immediately with `ObjectDisposedException`.
+
 ### Next action
 - Mnemonic recovery and deterministic recovery: **blocked** on the owner's choice of mnemonic format (BIP-39 24 words / 256-bit recommended).
 - Owner decisions needed:
   - The SDK bump to 10.0.14 or later (security finding above).
   - Whether to add a NativeAOT CI job.
-- Remaining Phase 3 work: harness identity controls; then the gate assessment.
+- Remaining Phase 3 work: the gate assessment.

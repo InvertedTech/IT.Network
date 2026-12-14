@@ -1,11 +1,14 @@
 using System.Globalization;
+using System.Security.Cryptography;
 
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 
+using IT.Cryptography;
 using IT.HyperDHT;
 using IT.HyperDHT.Native;
+using IT.Identity;
 
 namespace IT.Network.TestHarness;
 
@@ -13,6 +16,7 @@ internal sealed partial class MainWindow : Window
 {
     private const int MaxLogLines = 500;
     private readonly RawNodeSession _session = new();
+    private readonly IdentitySession _identity = new();
     private readonly Queue<string> _log = new();
     private readonly DispatcherTimer _stateTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private CancellationTokenSource? _operation;
@@ -25,8 +29,10 @@ internal sealed partial class MainWindow : Window
         _session.Changed += () => Dispatcher.UIThread.Post(RefreshControls);
         _stateTimer.Tick += async (_, _) => await RefreshStateAsync();
         ShowNativeStatus();
+        ProvidersText.Text = "Crypto providers: " + string.Join(" | ", _identity.DescribeProviders());
         RefreshControls();
         Closing += OnClosing;
+        Closed += (_, _) => _identity.Dispose();
     }
 
     private void OnRecheckClicked(object? sender, RoutedEventArgs e) => ShowNativeStatus();
@@ -97,6 +103,25 @@ internal sealed partial class MainWindow : Window
 
     private async void OnListenClicked(object? sender, RoutedEventArgs e) => await RunAsync("Listening", _session.ListenAsync);
 
+    private async void OnGenerateIdentityClicked(object? sender, RoutedEventArgs e) => await RunAsync("Generating identity", async ct =>
+    {
+        await Task.Run(_identity.Generate, ct);
+        AppendLog($"Generated identity {_identity.PeerId}");
+    });
+
+    private async void OnSaveIdentityClicked(object? sender, RoutedEventArgs e) => await RunAsync("Saving identity", async ct =>
+    {
+        var path = KeyFileBox.Text ?? string.Empty;
+        await _identity.SaveAsync(path, PassphraseBox.Text ?? string.Empty, ct);
+        AppendLog($"Saved encrypted identity to {path}");
+    });
+
+    private async void OnLoadIdentityClicked(object? sender, RoutedEventArgs e) => await RunAsync("Loading identity", async ct =>
+    {
+        await _identity.LoadAsync(KeyFileBox.Text ?? string.Empty, PassphraseBox.Text ?? string.Empty, ct);
+        AppendLog($"Loaded identity {_identity.PeerId}");
+    });
+
     private async void OnUnlistenClicked(object? sender, RoutedEventArgs e) => await RunAsync("Stopping listener", _ => _session.StopListeningAsync());
 
     private async void OnConnectClicked(object? sender, RoutedEventArgs e) => await RunAsync("Connecting", async ct =>
@@ -141,7 +166,9 @@ internal sealed partial class MainWindow : Window
             AppendLog($"{description}: cancelled");
         }
         catch (Exception ex) when (ex is HyperDhtException or InvalidOperationException or FormatException or ArgumentException
-                                       or IOException or HyperDhtNativeUnavailableException or OperationCanceledException)
+                                       or IOException or HyperDhtNativeUnavailableException or OperationCanceledException
+                                       or KeyFileException or CryptoAlgorithmUnavailableException or CryptographicException
+                                       or UnauthorizedAccessException)
         {
             AppendLog($"{description} failed: {ex.Message}");
         }
@@ -192,6 +219,8 @@ internal sealed partial class MainWindow : Window
         UnlistenButton.IsEnabled = _session.IsListening;
         ConnectButton.IsEnabled = running;
         PublicIdBox.Text = _session.PublicId ?? string.Empty;
+        SaveIdentityButton.IsEnabled = _identity.PeerId is not null;
+        PeerIdBox.Text = _identity.PeerId?.ToString() ?? string.Empty;
         _ = idle;
         RefreshConnections();
     }

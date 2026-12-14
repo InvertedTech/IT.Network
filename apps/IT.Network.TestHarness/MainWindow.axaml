@@ -44,7 +44,7 @@
 
         <Border BorderBrush="Gray" BorderThickness="1" Padding="10" CornerRadius="4">
           <StackPanel Spacing="6">
-            <TextBlock Text="Identity (Ed25519 key pair; the private key is never displayed)" FontWeight="SemiBold" />
+            <TextBlock Text="Transport key (Ed25519, classical; the private key is never displayed)" FontWeight="SemiBold" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button x:Name="GenerateButton" Content="Generate key pair" Click="OnGenerateClicked" />
               <TextBox x:Name="SeedBox" PasswordChar="•" PlaceholderText="Import: 32-byte seed (hex)" Width="420" />
@@ -74,11 +74,28 @@
           </StackPanel>
         </Border>
 
+        <Border BorderBrush="SteelBlue" BorderThickness="1" Padding="10" CornerRadius="4">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Post-quantum identity (ML-DSA-87; the seed is never displayed, only saved encrypted)" FontWeight="SemiBold" />
+            <TextBlock x:Name="ProvidersText" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="GenerateIdentityButton" Content="Generate identity" Click="OnGenerateIdentityClicked" />
+              <TextBox x:Name="KeyFileBox" PlaceholderText="Key file path" Width="330" />
+              <TextBox x:Name="PassphraseBox" PasswordChar="•" PlaceholderText="Passphrase" Width="160" />
+              <Button x:Name="SaveIdentityButton" Content="Save" Click="OnSaveIdentityClicked" IsEnabled="False" />
+              <Button x:Name="LoadIdentityButton" Content="Load" Click="OnLoadIdentityClicked" />
+            </StackPanel>
+            <TextBox x:Name="PeerIdBox" IsReadOnly="True" PlaceholderText="Peer ID (none)" />
+            <TextBlock TextWrapping="Wrap" Foreground="Gray"
+                       Text="Not yet used by connections: the transport above stays classical until secure sessions (Phase 4)." />
+          </StackPanel>
+        </Border>
+
         <Border BorderBrush="Gray" BorderThickness="1" Padding="10" CornerRadius="4">
           <StackPanel Spacing="6">
             <TextBlock Text="Post-quantum secure sessions" FontWeight="SemiBold" />
             <TextBlock TextWrapping="Wrap"
-                       Text="Unavailable: identity, secure sessions, discovery, swarms, multiplexing and relay are not implemented (Phases 3–7)." />
+                       Text="Unavailable: secure sessions, trust status, discovery, swarms, multiplexing and relay are not implemented (Phases 4–7)." />
           </StackPanel>
         </Border>
       </StackPanel>
