@@ -5,7 +5,7 @@
 | 1 Native foundation | **Gate passed** (linux-x64, win-x64; CI run 49078640539) | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
 | 2 Raw HyperDHT transport | **Gate passed** (owner acceptance 2026-12-14) | See Phase 2 gate assessment below |
 | 3 Cryptography and identity | **Gate passed** (2026-12-15; increments 1–7 including BIP-39 recovery; linux-x64 AOT verified) | See Phase 3 gate assessment below |
-| 4 Secure sessions | **In progress**: protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
+| 4 Secure sessions | **In progress**: protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey. Increment 1 (session API and BC provider) is implemented; interop, rate limits, rekey, delegation exchange and harness are pending | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
 | 5–8 | Pending | None |
 
 ## Open gates
@@ -870,3 +870,88 @@ No implementation starts until the owner decides.
    - Thresholds remain proposals until validated against protocol limits.
 
 **Next:** design the secure-session increment plan and peer binding. The certificate key must match the peer ID fingerprint. Then implement in reviewable increments.
+
+### Increment 1: session API and BouncyCastle TLS 1.3 provider (2026-12-15)
+Implements decisions 1–3 above. Started on the owner instruction "proceed with phase 4", in autopilot mode.
+
+**Added:**
+- `IT.Network.Security` public API:
+  - `ISecureSessionProvider`, with `ConnectAsync(transport, localIdentity, expectedPeer, options, ct)` and `AcceptAsync`.
+  - `SecureSession : Stream`. It owns the transport and exposes `Peer` (`AuthenticatedPeer`), `Trust`, `Parameters` and `IsInitiator`.
+  - `SecureSessionOptions`:
+    - trust provider (default `PeerTrustProviders.Open`) and contact name;
+    - handshake timeout, 30 s;
+    - maximum handshake bytes, 256 KiB;
+    - maximum post-handshake control bytes, 256 KiB (minimum 64 KiB: one maximum-size record plus a read buffer).
+  - `SecureSessionException` (an `IOException`) with a `SecureSessionError` code.
+- `TlsSecureSessionProvider`: BouncyCastle 2.7.0 TLS 1.3 in non-blocking mode (`OfferInput`/`ReadOutput`). It is limited to:
+  - group `SecP384r1MLKEM1024` only;
+  - `TLS_AES_256_GCM_SHA384` only;
+  - mutual `mldsa87` only;
+  - ALPN `itnet/1`;
+  - no resumption (`GetSessionToResume` returns null);
+  - TLS 1.2 or lower is rejected.
+
+  Additional protections:
+  - The negotiated version, suite, group and ALPN are re-checked after the handshake.
+  - Concurrent handshakes are limited (default 64, fail-fast); excess attempts get `TooManyHandshakes`.
+  - Handshake failures, data failures and truncation (EOF without `close_notify`) are sticky session errors.
+- `IdentityKey.SignTls13CertificateVerify` (internal; `InternalsVisibleTo IT.Network.Security`). It signs only a well-formed TLS 1.3 CertificateVerify input: 64 × 0x20, the client or server label, 0x00, and a 32/48/64-byte transcript hash. It uses the empty ML-DSA context, which cannot equal any non-empty identity signing domain. The Phase 3 "no public signing API" check is unchanged.
+- New test project `tests/IT.Network.Security.Tests` (22 tests). There is also one new Identity test, and the AotSmoke app gained a secure-session check.
+
+**Design decisions (autopilot assumptions; the owner may revise):**
+1. **Certificate key = the device identity ML-DSA-87 key.**
+   - A minimal X.509 certificate carries the identity public key. It is signed by a throwaway ML-DSA-87 issuer key, so the identity key never signs arbitrary DER.
+   - There is no chain validation. The peer is authenticated by the TLS CertificateVerify, and the certificate key is pinned by peer ID: the initiator compares it with `expectedPeer`, and the responder derives `Peer` from it.
+   - Peer certificates must contain exactly one certificate whose SPKI is `id-ml-dsa-87`, has no parameters, and holds a 2592-byte key.
+2. **ALPN `itnet/1`** identifies the session wire protocol version.
+3. **The initiator checks the server identity before disclosing its own certificate.** On a mismatch it aborts with `bad_certificate` and reports `PeerIdentityMismatch`. TLS 1.3 encrypts both certificates. The responder identity is visible to any active initiator; the initiator identity is visible only to the authenticated expected responder. This must be documented in the threat model.
+4. **Delegations are not exchanged yet.** `AuthenticatedPeer.Delegation` is null, and trust is evaluated on the device key. A delegation exchange inside the session is a protocol addition and needs an owner decision.
+5. **The transport input is a plain `Stream`.** No Abstractions contract was added (Decision 12 remains deferred).
+
+**BouncyCastle behaviors observed** (they affect limits and tests):
+- A single handshake message is capped at 32 KiB. Larger claims fail with `internal_error` before our byte limit triggers.
+- A TLS 1.3 client completes before the server checks its certificate. The responder enforces `certificate_required`, so the initiator sees the failure only on its next read.
+- BC automatically sends KeyUpdate at 2^20 records per direction. A manual KeyUpdate requires subclassing the protocol and calling the protected `Send13KeyUpdate`.
+
+**Tests (`IT.Network.Security.Tests`):**
+- Mutual authentication: parameters and a 200 KB echo, then a clean close.
+- Wrong expected peer: the initiator gets `PeerIdentityMismatch`; the responder gets `bad_certificate`.
+- The responder rejects clients that offer only X25519, P-256, P-384, X25519MLKEM768 or SecP256r1MLKEM768, and rejects TLS 1.2.
+- The initiator rejects a server that offers only X25519MLKEM768.
+- A client certificate is required.
+- Plaintext garbage and a non-TLS responder are rejected.
+- A truncated handshake is rejected.
+- An oversized handshake gives `HandshakeFailed` (BC cap) or `LimitExceeded` (our limit).
+- Handshake timeout.
+- Concurrency limit, including slot release.
+- Rejection by the trust provider. The initiator, whose TLS 1.3 handshake has already completed, must see an error and never a clean end of stream.
+- A replayed initiator flight is rejected (fresh randomness, no resumption).
+- Post-handshake truncation gives `Truncated`.
+- A tampered record gives a sticky `SessionFailed`.
+
+| Check | Result |
+|---|---|
+| `dotnet build IT.Network.slnx -c Release` (Windows, SDK 10.0.405) | 0 warnings, 0 errors |
+| `dotnet test --project tests/IT.Network.Security.Tests -c Release --no-build` (Windows), 3 runs after the review fixes | 22/22 passed each run |
+| `dotnet test --solution IT.Network.slnx -c Release --no-build` (Windows) | 212 total, 173 passed, 39 skipped (native), 0 failed |
+| WSL Ubuntu 26.04, OpenSSL 3.5 (`dotnet test` per project) | Identity 73/73, Security 22/22, Architecture 4/4 passed (after the review fixes) |
+| WSL linux-x64 NativeAOT `AotSmoke` (locked restore, runtime 10.0.16) | No trim or AOT warnings. All checks passed, including "Secure session: TLS 1.3 SecP384r1MLKEM1024 + mutual ML-DSA-87 over loopback TCP"; exit 0 |
+| Code review (agent) | Two issues found and fixed. (1) A peer rejected after the handshake received `close_notify`. Because the TLS 1.3 initiator completes first, it saw a clean end of stream instead of an error. Now no `close_notify` is sent on abort, so the peer sees `Truncated`. A mutation run (restoring `close_notify`) confirmed that the strengthened test fails. (2) The `MaxControlBytes` minimum of 16 KiB was below one full record (16406 bytes) plus a read buffer, so legitimate data could raise `LimitExceeded`. The minimum is now 64 KiB, with a test |
+
+**Failures during development** (fixed):
+- The test BC client lacked the AES-256 suite ("No selectable cipher suite").
+- The concurrency test used the limited provider for both sides.
+- A 16 MiB oversize claim hits the 32 KiB BC cap instead of our limit, so it was split into two cases.
+- Build errors: CS9113, a missing using, CA2022.
+
+**Pending for the Phase 4 gate** (not implemented; nothing simulates them):
+- OpenSSL interoperability tests through the provider, including confirming that no session tickets or 0-RTT are accepted.
+- Rate limits and temporary blocking of abusive endpoints.
+- Two-tier rekey:
+  - manual or threshold KeyUpdate;
+  - a periodic new full handshake under one logical stream. The mechanism needs an owner decision.
+- Delegation exchange (owner decision).
+- Harness display of session parameters and trust.
+- Windows and macOS NativeAOT.
+- A focused review of the BC TLS PQC paths (owner decision 2).

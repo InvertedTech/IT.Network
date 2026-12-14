@@ -4,8 +4,9 @@ using IT.Cryptography;
 namespace IT.Identity;
 
 /// <summary>
-/// A private identity key (primary or device). There is deliberately no public signing method: identity keys sign
-/// only internal networking, delegation and discovery structures under distinct signing domains.
+/// A private identity key (primary or device). There is deliberately no public signing method: identity
+/// keys sign only internal networking, delegation and discovery structures under distinct signing domains, and TLS 1.3
+/// CertificateVerify inputs for IT.Network.Security sessions.
 /// </summary>
 /// <remarks>The seed is cleared on <see cref="Dispose"/> on a best-effort basis; managed memory erasure is not guaranteed.</remarks>
 public sealed class IdentityKey : IDisposable
@@ -101,6 +102,40 @@ public sealed class IdentityKey : IDisposable
             _disposed = true;
             CryptographicOperations.ZeroMemory(_seed);
         }
+    }
+
+    /// <summary>
+    /// Signs a TLS 1.3 CertificateVerify input (RFC 8446 section 4.4.3) for a secure session that authenticates with this
+    /// key. Signing uses pure ML-DSA with an empty context, as TLS ML-DSA requires; the other identity signing domains use
+    /// non-empty contexts, so the signatures cannot be confused.
+    /// </summary>
+    /// <param name="content">
+    /// 64 spaces, the client or server context string, a zero byte and the transcript hash (32, 48 or 64 bytes).
+    /// </param>
+    /// <exception cref="ArgumentException"><paramref name="content"/> is not a TLS 1.3 CertificateVerify input.</exception>
+    internal byte[] SignTls13CertificateVerify(ReadOnlySpan<byte> content)
+    {
+        if (!IsTls13CertificateVerifyContent(content))
+        {
+            throw new ArgumentException("The content is not a TLS 1.3 CertificateVerify input.", nameof(content));
+        }
+
+        return Sign([], content);
+    }
+
+    private static bool IsTls13CertificateVerifyContent(ReadOnlySpan<byte> content)
+    {
+        const int PadLength = 64;
+        var server = "TLS 1.3, server CertificateVerify"u8;
+        var client = "TLS 1.3, client CertificateVerify"u8;
+        var hashLength = content.Length - PadLength - server.Length - 1;
+        if (hashLength is not (32 or 48 or 64) || content[..PadLength].ContainsAnyExcept((byte)0x20))
+        {
+            return false;
+        }
+
+        var label = content.Slice(PadLength, server.Length);
+        return (label.SequenceEqual(server) || label.SequenceEqual(client)) && content[PadLength + server.Length] == 0;
     }
 
     internal byte[] Sign(ReadOnlySpan<byte> domain, ReadOnlySpan<byte> message)

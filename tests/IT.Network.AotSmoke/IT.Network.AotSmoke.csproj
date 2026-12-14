@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\IT.Identity\IT.Identity.csproj" />
+    <ProjectReference Include="..\..\src\IT.Network.Security\IT.Network.Security.csproj" />
   </ItemGroup>
 
 </Project>

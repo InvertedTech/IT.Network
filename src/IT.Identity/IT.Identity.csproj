@@ -15,6 +15,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="IT.Identity.Tests" />
+    <!-- TLS 1.3 CertificateVerify signing for secure sessions; the seed never leaves IT.Identity. -->
+    <InternalsVisibleTo Include="IT.Network.Security" />
   </ItemGroup>
 
 </Project>

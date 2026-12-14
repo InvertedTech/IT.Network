@@ -1,0 +1,178 @@
+using IT.Identity;
+using IT.Identity.Trust;
+using Org.BouncyCastle.Security;
+using Org.BouncyCastle.Tls;
+using Org.BouncyCastle.Tls.Crypto.Impl.BC;
+
+namespace IT.Network.Security.Tls;
+
+/// <summary>
+/// Secure sessions over TLS 1.3 using the BouncyCastle implementation, restricted to hybrid
+/// <c>SecP384r1MLKEM1024</c> key exchange, mutual ML-DSA-87 authentication pinned to peer IDs and
+/// <c>TLS_AES_256_GCM_SHA384</c>. Resumption and early data are disabled. See docs/evidence/phase4-protocol-selection.md.
+/// </summary>
+public sealed class TlsSecureSessionProvider : ISecureSessionProvider
+{
+    private readonly SemaphoreSlim _handshakeSlots;
+
+    /// <summary>Creates a provider.</summary>
+    /// <param name="maxConcurrentHandshakes">Handshakes beyond this limit fail immediately with <see cref="SecureSessionError.TooManyHandshakes"/>.</param>
+    public TlsSecureSessionProvider(int maxConcurrentHandshakes = 64)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxConcurrentHandshakes, 1);
+        MaxConcurrentHandshakes = maxConcurrentHandshakes;
+        _handshakeSlots = new SemaphoreSlim(maxConcurrentHandshakes, maxConcurrentHandshakes);
+    }
+
+    /// <inheritdoc />
+    public string Name => TlsSuite.ProviderName;
+
+    /// <summary>The concurrent handshake limit.</summary>
+    public int MaxConcurrentHandshakes { get; }
+
+    /// <inheritdoc />
+    public Task<SecureSession> ConnectAsync(Stream transport, IdentityKey localIdentity, PeerId expectedPeer, SecureSessionOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expectedPeer);
+        return HandshakeAsync(transport, localIdentity, expectedPeer, options, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<SecureSession> AcceptAsync(Stream transport, IdentityKey localIdentity, SecureSessionOptions? options = null, CancellationToken cancellationToken = default) =>
+        HandshakeAsync(transport, localIdentity, null, options, cancellationToken);
+
+    private async Task<SecureSession> HandshakeAsync(Stream transport, IdentityKey localIdentity, PeerId? expectedPeer, SecureSessionOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transport);
+        ArgumentNullException.ThrowIfNull(localIdentity);
+        options ??= SecureSessionOptions.Default;
+        options.Validate();
+        _ = localIdentity.PublicKey;
+
+        if (!_handshakeSlots.Wait(0))
+        {
+            await transport.DisposeAsync().ConfigureAwait(false);
+            throw new SecureSessionException(SecureSessionError.TooManyHandshakes, "The concurrent handshake limit was reached.");
+        }
+
+        using var timeout = new CancellationTokenSource(options.HandshakeTimeout);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        TlsProtocol? protocol = null;
+        IPqTlsPeer? peer = null;
+        SecureSession? session = null;
+        try
+        {
+            var crypto = new BcTlsCrypto(new SecureRandom());
+            if (expectedPeer is not null)
+            {
+                var client = new PqTlsClient(crypto, localIdentity, expectedPeer);
+                var clientProtocol = new TlsClientProtocol();
+                (protocol, peer) = (clientProtocol, client);
+                clientProtocol.Connect(client);
+            }
+            else
+            {
+                var server = new PqTlsServer(crypto, localIdentity);
+                var serverProtocol = new TlsServerProtocol();
+                (protocol, peer) = (serverProtocol, server);
+                serverProtocol.Accept(server);
+            }
+
+            var buffer = new byte[TlsSecureSession.TransportBufferSize];
+            var received = 0;
+            await WriteOutputAsync(protocol, transport, buffer, linked.Token).ConfigureAwait(false);
+            while (protocol.IsHandshaking)
+            {
+                var read = await transport.ReadAsync(buffer, linked.Token).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    throw new SecureSessionException(SecureSessionError.HandshakeFailed, "The transport closed during the handshake.");
+                }
+
+                received += read;
+                if (received > options.MaxHandshakeBytes)
+                {
+                    throw new SecureSessionException(SecureSessionError.LimitExceeded, "The peer exceeded the handshake size limit.");
+                }
+
+                protocol.OfferInput(buffer, 0, read);
+                await WriteOutputAsync(protocol, transport, buffer, linked.Token).ConfigureAwait(false);
+            }
+
+            if (protocol.IsClosed || peer.PeerIdentity is null || !TlsSuite.IsNegotiated(peer.Context.SecurityParameters))
+            {
+                throw new SecureSessionException(SecureSessionError.HandshakeFailed, "The negotiated parameters violate the session policy.");
+            }
+
+            var authenticated = new AuthenticatedPeer(peer.PeerIdentity, null, options.ContactName);
+            var trust = await options.TrustProvider.EvaluateAndCommitAsync(authenticated, linked.Token).ConfigureAwait(false);
+            if (trust.Level == TrustLevel.Rejected)
+            {
+                throw new SecureSessionException(SecureSessionError.PeerRejected, "The trust provider rejected the peer: " + trust.Reason);
+            }
+
+            session = new TlsSecureSession(protocol, transport, authenticated, trust, expectedPeer is not null, options);
+            return session;
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new SecureSessionException(SecureSessionError.HandshakeTimeout, "The handshake timed out.");
+        }
+        catch (TlsFatalAlertReceived ex)
+        {
+            throw new SecureSessionException(
+                SecureSessionError.HandshakeFailed, $"The peer aborted the handshake ({AlertDescription.GetText(ex.AlertDescription)}).", ex);
+        }
+        catch (TlsFatalAlert ex)
+        {
+            throw peer?.IdentityRejected == true
+                ? new SecureSessionException(SecureSessionError.PeerIdentityMismatch, "The peer did not authenticate as an acceptable identity.", ex)
+                : new SecureSessionException(SecureSessionError.HandshakeFailed, $"The handshake failed ({AlertDescription.GetText(ex.AlertDescription)}).", ex);
+        }
+        catch (Exception ex) when (ex is IOException and not SecureSessionException)
+        {
+            throw new SecureSessionException(SecureSessionError.HandshakeFailed, "The handshake failed.", ex);
+        }
+        finally
+        {
+            _handshakeSlots.Release();
+            if (session is null)
+            {
+                await AbortAsync(protocol, transport).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static async Task WriteOutputAsync(TlsProtocol protocol, Stream transport, byte[] buffer, CancellationToken cancellationToken)
+    {
+        int length;
+        while ((length = protocol.ReadOutput(buffer, 0, buffer.Length)) > 0)
+        {
+            await transport.WriteAsync(buffer.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
+        }
+
+        await transport.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    // Best effort: deliver any queued fatal alert, then release the transport. A handshake that completed but was
+    // rejected afterwards (trust, negotiated parameters) deliberately gets no close_notify, so the peer, whose TLS 1.3
+    // handshake may already be complete, sees a truncation error instead of a clean end of stream.
+    private static async Task AbortAsync(TlsProtocol? protocol, Stream transport)
+    {
+        try
+        {
+            if (protocol is not null)
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+                await WriteOutputAsync(protocol, transport, new byte[TlsSecureSession.TransportBufferSize], cts.Token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException or NotSupportedException)
+        {
+        }
+        finally
+        {
+            await transport.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+}

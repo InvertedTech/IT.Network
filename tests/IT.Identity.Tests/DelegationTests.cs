@@ -28,6 +28,27 @@ public sealed class DelegationTests
     }
 
     [Fact]
+    public void Tls_signing_accepts_only_certificate_verify_inputs_and_uses_the_empty_context()
+    {
+        using var key = IdentityKey.Generate();
+        var hash = RandomNumberGenerator.GetBytes(48);
+        byte[] Content(string label, int hashLength = 48, byte pad = 0x20) =>
+            [.. Enumerable.Repeat(pad, 64), .. System.Text.Encoding.ASCII.GetBytes(label), 0, .. hash.AsSpan(0, Math.Min(hashLength, 48)), .. new byte[Math.Max(0, hashLength - 48)]];
+
+        var valid = Content("TLS 1.3, client CertificateVerify");
+        var signature = key.SignTls13CertificateVerify(valid);
+        Assert.True(CryptoProviderSet.Default.MLDsa87.Verify(key.PublicKey.Key, valid, [], signature));
+        Assert.False(CryptoProviderSet.Default.MLDsa87.Verify(key.PublicKey.Key, valid, "IT.Network device delegation v1"u8, signature));
+        _ = key.SignTls13CertificateVerify(Content("TLS 1.3, server CertificateVerify", 32));
+        _ = key.SignTls13CertificateVerify(Content("TLS 1.3, server CertificateVerify", 64));
+
+        Assert.Throws<ArgumentException>(() => key.SignTls13CertificateVerify(Content("TLS 1.3, other  CertificateVerify")));
+        Assert.Throws<ArgumentException>(() => key.SignTls13CertificateVerify(Content("TLS 1.3, client CertificateVerify", 47)));
+        Assert.Throws<ArgumentException>(() => key.SignTls13CertificateVerify(Content("TLS 1.3, client CertificateVerify", pad: 0x21)));
+        Assert.Throws<ArgumentException>(() => key.SignTls13CertificateVerify([0x30, 0x82, 0x01, 0x00]));
+    }
+
+    [Fact]
     public void Delegation_round_trips_and_verifies_across_providers()
     {
         var platformFirst = CryptoProviderSet.Default;

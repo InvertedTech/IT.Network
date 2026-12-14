@@ -334,6 +334,7 @@
       "it.network.security": {
         "type": "Project",
         "dependencies": {
+          "BouncyCastle.Cryptography": "[2.7.0, )",
           "IT.Cryptography": "[0.0.0-dev, )",
           "IT.Identity": "[0.0.0-dev, )",
           "IT.Network.Abstractions": "[0.0.0-dev, )"

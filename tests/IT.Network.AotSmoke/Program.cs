@@ -1,10 +1,13 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
 using IT.Cryptography;
 using IT.Identity;
+using IT.Network.Security.Tls;
 
-// Exercises the Phase 3 cryptography and identity paths in a Native AOT binary. Exit code 0 only if every check passes.
+// Exercises the Phase 3 cryptography and identity paths and Phase 4 secure sessions in a Native AOT binary. Exit code 0 only if every check passes.
 var failures = 0;
 
 void Check(string name, Func<bool> check)
@@ -111,6 +114,26 @@ Check("BIP-39 recovery phrase vector and identity round trip", () =>
     using var key = IdentityKey.Generate();
     using var restored = IdentityKey.FromRecoveryPhrase(key.ExportRecoveryPhrase());
     return vector && restored.PeerId.Equals(key.PeerId);
+});
+
+Check("Secure session: TLS 1.3 SecP384r1MLKEM1024 + mutual ML-DSA-87 over loopback TCP", () =>
+{
+    using var clientKey = IdentityKey.Generate();
+    using var serverKey = IdentityKey.Generate();
+    var provider = new TlsSecureSessionProvider();
+    using var listener = new TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    using var tcp = new TcpClient();
+    var acceptTcp = listener.AcceptTcpClientAsync();
+    tcp.Connect(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
+    var accept = Task.Run(async () => await provider.AcceptAsync(acceptTcp.Result.GetStream(), serverKey));
+    using var client = provider.ConnectAsync(tcp.GetStream(), clientKey, serverKey.PeerId).GetAwaiter().GetResult();
+    using var server = accept.GetAwaiter().GetResult();
+    client.Write("ping"u8);
+    var buffer = new byte[4];
+    server.ReadExactly(buffer);
+    return buffer.AsSpan().SequenceEqual("ping"u8) && server.Peer.PeerId.Equals(clientKey.PeerId)
+        && client.Parameters.KeyExchangeGroup == "SecP384r1MLKEM1024";
 });
 
 Console.WriteLine(failures == 0 ? "AOT smoke: all checks passed" : $"AOT smoke: {failures} check(s) failed");
