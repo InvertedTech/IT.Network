@@ -363,7 +363,7 @@ Observations:
   - Fork unit suite: 1180 tests, with the same 6 environmental failures.
   - The real-network scenario now fails cleanly (row above). With the win-x64 bundle from natprobe run 49210345177 (`2d91530`), Windows → WSL same-NAT `--no-local` also fails cleanly (native -5, exit 2) instead of 0xC0000374.
   - CI run 49210305397 for `2d91530`: all 6 jobs passed.
-- The same code exists upstream (47e6ee9). Reporting it upstream needs owner approval.
+- Reported upstream with owner approval (2026-12-14): issue jjacke13/hyperdht-cpp#4 and PR jjacke13/hyperdht-cpp#5. The PR is the same commit rebased onto upstream `main` `d228d08`, which still had the bug. Verified on that base: the new test aborts without the fix and passes with it; `ctest -L unit` runs 1176 tests with the same 6 environmental failures.
 - The windows-2025 runner and Windows-host bundles above were built before the fix.
 
 ### Phase 2 gate assessment (2026-12-14)
@@ -382,4 +382,4 @@ Observations:
 3. ~~Whether the partial real-NAT evidence above, with CGNAT, cellular and symmetric NAT recorded as **pending**, satisfies this gate.~~ **Owner decision 2026-12-14: accepted.** CGNAT, cellular and symmetric NAT stay pending as opt-in Internet tests.
 
 ### Next action
-Phase 2 gate passed. Pending owner decision: whether to report the holepunch double free upstream. Phase 3 next, per docs.
+Phase 2 gate passed. Phase 3 next, per docs. If upstream merges jjacke13/hyperdht-cpp#5, the fork patch `6a13dee` can be dropped at the next upstream sync.
