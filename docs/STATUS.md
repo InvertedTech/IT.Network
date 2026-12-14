@@ -374,12 +374,12 @@ Observations:
 | Cancellation/disposal tests | **Met** | `Query_cancellation_reaches_the_native_query`, `Disposing_a_node_fails_pending_work_and_closes_streams`, `Disposing_a_stream_aborts_the_peer`; harness disconnect propagation. Connect cancellation (decision 16) has no dedicated test |
 | Isolated network test | **Met** (linux-x64) | strace isolation test in CI, plus a negative control against unpatched upstream |
 | Clean consumer native load | **Met for linux-x64**; **win-x64 pending (accepted by owner 2026-12-13)** | Toolchain-free container (above). win-x64 is a package-layout test only until the VC++ runtime decision |
-| Real NAT evidence or pending status | **Partially met** | Home NAT and double NAT ↔ cloud VM, and GitHub runners → home double NAT, all passed (Real-NAT results above). A double free found during testing is fixed in fork `6a13dee`. Same-NAT connects fail cleanly. CGNAT, cellular and symmetric NAT are still pending; NAT type unknown |
+| Real NAT evidence or pending status | **Met (accepted by owner 2026-12-14)**, with gaps pending | Home NAT and double NAT ↔ cloud VM, and GitHub runners → home double NAT, all passed (Real-NAT results above). A double free found during testing is fixed in fork `6a13dee`. Same-NAT connects fail cleanly. CGNAT, cellular and symmetric NAT are still pending; NAT type unknown |
 
-**Gate result: not yet passed. Blocked on owner decisions:**
+**Gate result: PASSED (owner acceptance 2026-12-14).** Owner decisions:
 1. ~~Decision 12: defer `IT.Network.Abstractions` transport contracts until after the raw gate.~~ **Approved 2026-12-13.**
 2. ~~Whether win-x64 clean-machine load may stay pending until the VC++ runtime packaging decision (docs/06-release.md), or must be resolved now.~~ **Owner decision 2026-12-13: stays pending until release packaging** (option a; static `/MT` and bundled redistributables were not chosen).
-3. Whether the partial real-NAT evidence above, with CGNAT, cellular and symmetric NAT recorded as **pending**, satisfies this gate (the phase text allows "pending status").
+3. ~~Whether the partial real-NAT evidence above, with CGNAT, cellular and symmetric NAT recorded as **pending**, satisfies this gate.~~ **Owner decision 2026-12-14: accepted.** CGNAT, cellular and symmetric NAT stay pending as opt-in Internet tests.
 
 ### Next action
-Owner review of item 3 and of upstream reporting for the holepunch double free. Do not start Phase 3 until the Phase 2 gate is accepted.
+Phase 2 gate passed. Pending owner decision: whether to report the holepunch double free upstream. Phase 3 next, per docs.
