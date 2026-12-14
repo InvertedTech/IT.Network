@@ -413,7 +413,7 @@ Phase 2 gate passed. If upstream merges jjacke13/hyperdht-cpp#5, the fork patch 
 | X25519 | Managed fallback. CNG `curve25519` can generate keys, but importing an explicit private key (with or without Q) throws "The requested operation is not supported", so deterministic keys are impossible | Managed fallback; `curve25519` throws `PlatformNotSupportedException` |
 | Argon2id | Managed (no .NET API) | Managed (no .NET API) |
 
-Platform X25519 is enabled only if it passes the RFC 7748 self-test at startup. Ubuntu 24.04 (OpenSSL 3.0) and macOS are expected to use managed ML-DSA and ML-KEM; this is still to be confirmed by CI.
+Platform X25519 is enabled only if it passes the RFC 7748 self-test at startup. CI run 49214194352 confirmed that Ubuntu 24.04 (OpenSSL 3.0) and macOS-15 use managed ML-DSA, ML-KEM and X25519.
 
 SHA-512, HKDF and AES-256-GCM come from .NET on every supported platform and are not behind the provider abstraction.
 
@@ -447,6 +447,7 @@ In the ACVP decapsulation vectors, `testPassed=false` ("modified ciphertext") ca
 | same | WSL Ubuntu 26.04 | 22 passed, 0 failed, 3 skipped (platform X25519 unavailable) |
 | `dotnet build IT.Network.slnx -c Release` | Windows | 0 warnings, 0 errors |
 | `dotnet test --solution IT.Network.slnx -c Release --no-build` | Windows | 113 total, 74 passed, 0 failed, 39 skipped (the other skips are native tests needing the native build) |
+| CI run 49214194352 (`5a2d470`), all jobs | ubuntu-24.04 x64/arm64, macos-15 arm64, windows-2025, native linux-x64/win-x64 | **Passed.** Platform ML-DSA-87, ML-KEM-1024 and X25519 are unavailable on Ubuntu 24.04 and macOS-15: 12 platform tests skipped and all known-answer tests ran on the managed provider. windows-2025 matches local Windows (3 platform X25519 skips) |
 
 **Failures fixed during the increment:**
 - On Ubuntu the ek-check test expected exactly `CryptographicException`, but OpenSSL throws a subclass. The tests now accept any `CryptographicException`, which matches the contract.
