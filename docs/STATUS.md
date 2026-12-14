@@ -665,7 +665,23 @@ It ran under both the default provider set and a managed-only provider set.
 **Security finding: SDK 10.0.402 ships runtime and ILCompiler 10.0.13, which is affected by GHSA-p3jp-9v83-76w9.**
 - The advisory is CVE-2026-111497, a high-severity out-of-bounds write in the .NET Brotli decoder. It is fixed in 10.0.14.
 - NuGet audit failed the AOT publish with NU1903. The smoke app pinned `RuntimeFrameworkVersion=10.0.14` rather than suppressing the warning.
-- **Release action:** before any release, update `global.json` to an SDK that carries runtime 10.0.14 or later. The pin uses `rollForward: disable`, so this needs an owner-approved SDK bump and CI image check.
+- **Resolved (owner decision 2026-12-13): SDK bumped to 10.0.405 (runtime 10.0.16, the 2026-12-08 security release).**
+  - Changes:
+    - `global.json` pins 10.0.405, still with `rollForward: disable`.
+    - `Directory.Packages.props` moves Microsoft.Extensions.* from 10.0.13 to 10.0.16.
+    - The bootstrap Dockerfile pins `sdk:10.0.405-noble` and `runtime:10.0.16-noble` by digest.
+    - Lock files are regenerated; the diff contains only 10.0.13→10.0.16 versions and content hashes.
+  - Local SDK: installed with `dotnet-install.ps1` to `%LOCALAPPDATA%\dotnet-10.0.405`, because the system install has only 10.0.402. WSL SDK installed into `/opt/dotnet`, alongside 10.0.402.
+  - Results:
+
+    | Command | Platform | Result |
+    |---|---|---|
+    | `dotnet restore IT.Network.slnx --force-evaluate`, then `dotnet build IT.Network.slnx -c Release` | Windows, SDK 10.0.405 | 0 warnings, 0 errors |
+    | `dotnet test --solution IT.Network.slnx -c Release --no-build` | Windows, SDK 10.0.405 | 172 total, 133 passed, 0 failed, 39 skipped (unchanged from 10.0.402) |
+    | Cryptography and Identity tests | WSL Ubuntu 26.04, SDK 10.0.405 | Cryptography 22 passed, 3 skipped; Identity 55 passed |
+    | AOT smoke app `dotnet publish -r linux-x64`, **without** the `RuntimeFrameworkVersion` pin | WSL, SDK 10.0.405 | **Passed**: no NU1903, no trim or AOT warnings; all checks `True`; 2.85 MB |
+    | Docker bootstrap image build | Not executed | Digests verified only by registry lookup |
+  - Release note (pending, for 06-release work): framework-dependent consumers need runtime 10.0.14 or later to get the Brotli fix.
 - **Pending:** an AOT job in CI (including win-x64).
 
 ### Increment 6: harness identity controls (2026-12-15)
@@ -712,6 +728,5 @@ Code review found one issue, now fixed. Closing the window during a background g
 ### Next action
 - Mnemonic recovery: **owner decision 2026-12-13: BIP-39, 24 words (256-bit entropy = the ML-DSA-87 seed).** Not yet implemented; verify the BIP-39 English wordlist licence first.
 - Owner decisions needed:
-  - The SDK bump to 10.0.14 or later (security finding above).
   - Whether to add a NativeAOT CI job.
 - Remaining Phase 3 work: none that can be implemented without the owner (see the gate assessment).

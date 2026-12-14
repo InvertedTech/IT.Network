@@ -18,7 +18,7 @@ RUN cr="$(printf '\r')"; ! grep -lq "$cr" native/build-linux.sh native/hyperdht-
 RUN bash native/build-linux.sh /out/linux-x64
 
 # Stage 2: managed publish with the repository's pinned SDK (global.json) and locked restore.
-FROM mcr.microsoft.com/dotnet/sdk:10.0.402-noble@sha256:747cbade5bfd918a175ac32f8f1d931edec2c7d0d5397a3de72eaef1ac1f66d2 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:90e7fd8e883c907d946b623372587fbca8c4f89e10823881f38409610c907fde AS build
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
@@ -33,7 +33,7 @@ RUN dotnet publish apps/IT.HyperDHT.Bootstrap -c Release --no-restore -o /app \
  && test -f /app/libhyperdht.so && test -f /app/libuv.so.1
 
 # Stage 3: runtime only. No compiler, no SDK, non-root.
-FROM mcr.microsoft.com/dotnet/runtime:10.0-noble@sha256:521b9fe16b7ddb58d74c6b8c2a9a5cce1c1b75cfa9a76a51086a88362a10f4d8
+FROM mcr.microsoft.com/dotnet/runtime:10.0.16-noble@sha256:9d59599d1a2365a8f378f2a3c61e3f2f73c0573fc0ca0fb9cc3059a77eba940b
 LABEL org.opencontainers.image.source="https://github.com/InvertedTech/IT.Network" \
       org.opencontainers.image.description="IT.HyperDHT bootstrap node"
 # No licenses label: the original-code license is an open owner gate (docs/STATUS.md). Images are not published.
