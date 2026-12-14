@@ -680,6 +680,7 @@ It ran under both the default provider set and a managed-only provider set.
     | `dotnet test --solution IT.Network.slnx -c Release --no-build` | Windows, SDK 10.0.405 | 172 total, 133 passed, 0 failed, 39 skipped (unchanged from 10.0.402) |
     | Cryptography and Identity tests | WSL Ubuntu 26.04, SDK 10.0.405 | Cryptography 22 passed, 3 skipped; Identity 55 passed |
     | AOT smoke app `dotnet publish -r linux-x64`, **without** the `RuntimeFrameworkVersion` pin | WSL, SDK 10.0.405 | **Passed**: no NU1903, no trim or AOT warnings; all checks `True`; 2.85 MB |
+    | CI run 49330066944 (`4b9a9db`), all 6 jobs | ubuntu-24.04 x64/arm64, macos-15, windows-2025, native linux-x64/win-x64 | **Passed** with SDK 10.0.405 from `global.json` |
     | Docker bootstrap image build | Not executed | Digests verified only by registry lookup |
   - Release note (pending, for 06-release work): framework-dependent consumers need runtime 10.0.14 or later to get the Brotli fix.
 - **Pending:** an AOT job in CI (including win-x64).
