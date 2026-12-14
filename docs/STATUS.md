@@ -787,6 +787,7 @@ Owner decision 2026-12-13: BIP-39, 24 words.
 | WSL Ubuntu, OpenSSL 3.5 (`idtest.sh`) | Cryptography 25 total, 22 passed, 3 skipped; Identity 72/72 passed |
 | WSL linux-x64 NativeAOT `AotSmoke` (locked restore, runtime 10.0.16) | All checks passed, including BIP-39; exit 0 |
 | Code review (agent) | No significant issues (bit packing at the buffer end, line endings, leakage and vectors checked) |
+| CI run 49353939109 (commit 8ce0490) | All 8 non-macOS jobs passed: managed ubuntu-24.04, ubuntu-24.04-arm, windows-2025; native linux-x64, win-x64; AOT smoke linux-x64, linux-arm64, win-x64 (BIP-39 check included). macOS-15 managed and osx-arm64 AOT were still queued (runner capacity): **not executed**, non-blocking |
 
 **Failure seen and fixed:** the first full run had 1 failure. The test cut random words to 4-letter prefixes, which throws on 3-letter words such as "art". The test now uses a fixed reference phrase. This was a test bug only.
 
