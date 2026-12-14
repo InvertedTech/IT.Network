@@ -710,7 +710,7 @@ Code review found one issue, now fixed. Closing the window during a background g
 **Gate result: NOT PASSED.** Every implementable item is met. Two owner actions remain: choosing the mnemonic format (which unblocks deterministic recovery) and reviewing and freezing the formats. Phase 4 does not start until these are resolved or the owner revises the scope.
 
 ### Next action
-- Mnemonic recovery and deterministic recovery: **blocked** on the owner's choice of mnemonic format (BIP-39 24 words / 256-bit recommended).
+- Mnemonic recovery: **owner decision 2026-12-13: BIP-39, 24 words (256-bit entropy = the ML-DSA-87 seed).** Not yet implemented; verify the BIP-39 English wordlist licence first.
 - Owner decisions needed:
   - The SDK bump to 10.0.14 or later (security finding above).
   - Whether to add a NativeAOT CI job.
