@@ -3,11 +3,13 @@
 | Phase | State | Evidence |
 |---|---|---|
 | 1 Native foundation | **Gate passed** (linux-x64, win-x64; CI run 49078640539) | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
-| 2 Raw HyperDHT transport | **Gate assessed; awaiting owner decisions** | See Phase 2 gate assessment below |
-| 3–8 | Pending | None |
+| 2 Raw HyperDHT transport | **Gate passed** (owner acceptance 2026-12-14) | See Phase 2 gate assessment below |
+| 3 Cryptography and identity | **In progress** (increment 1: crypto providers) | See Phase 3 below |
+| 4–8 | Pending | None |
 
 ## Open gates
-- Phase 2 gate: real NAT evidence (currently pending). win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13). See the Phase 2 gate assessment.
+- Phase 2 gate passed; CGNAT, cellular and symmetric NAT evidence remain pending opt-in tests. win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13).
+- PQC provider strategy: option A (platform first, BouncyCastle fallback) applied as an assumption pending owner confirmation. See Phase 3.
 - Reviewed secure protocol and PQC provider selection.
 - Canonical key encodings, mnemonic format, root entropy and encrypted file format.
 - Rekey thresholds and supported runtime matrix.
@@ -382,4 +384,84 @@ Observations:
 3. ~~Whether the partial real-NAT evidence above, with CGNAT, cellular and symmetric NAT recorded as **pending**, satisfies this gate.~~ **Owner decision 2026-12-14: accepted.** CGNAT, cellular and symmetric NAT stay pending as opt-in Internet tests.
 
 ### Next action
-Phase 2 gate passed. Phase 3 next, per docs. If upstream merges jjacke13/hyperdht-cpp#5, the fork patch `6a13dee` can be dropped at the next upstream sync.
+Phase 2 gate passed. If upstream merges jjacke13/hyperdht-cpp#5, the fork patch `6a13dee` can be dropped at the next upstream sync.
+
+---
+
+## Phase 3: Cryptography and identity
+
+- **Started:** 2026-12-14, base commit `df98602`.
+- **Platforms:**
+  - Windows 10.0.26300 x64, .NET SDK 10.0.402.
+  - WSL Ubuntu 26.04 x64 with OpenSSL 3.5.5.
+
+### Increment 1: algorithm providers (`IT.Cryptography`)
+
+**Provider strategy (assumption, owner may reverse).** The owner was unavailable for the provider question, so option A was applied because it matches docs/03-security.md:
+- Each algorithm uses the .NET platform implementation when the runtime supports it, and otherwise falls back to the managed implementation.
+- Option B (BouncyCastle only) and option C (platform only, failing where unsupported) were not chosen.
+- Callers can pin an explicit ordered provider list through `CryptoProviderSet`. An algorithm that no listed provider offers throws `CryptoAlgorithmUnavailableException`; it is never simulated.
+
+**Managed provider.** BouncyCastle.Cryptography 2.7.0, MIT licence; the licence was checked on the NuGet package metadata and upstream repository. It is pinned in `Directory.Packages.props` and locked in `packages.lock.json`. No primitives are implemented in this repository.
+
+**Platform probe results (.NET 10):**
+
+| Algorithm | Windows 10.0.26300 (CNG) | Ubuntu 26.04 (OpenSSL 3.5.5) |
+|---|---|---|
+| ML-DSA-87 | Platform | Platform |
+| ML-KEM-1024 | Platform | Platform |
+| X25519 | Managed fallback. CNG `curve25519` can generate keys, but importing an explicit private key (with or without Q) throws "The requested operation is not supported", so deterministic keys are impossible | Managed fallback; `curve25519` throws `PlatformNotSupportedException` |
+| Argon2id | Managed (no .NET API) | Managed (no .NET API) |
+
+Platform X25519 is enabled only if it passes the RFC 7748 self-test at startup. Ubuntu 24.04 (OpenSSL 3.0) and macOS are expected to use managed ML-DSA and ML-KEM; this is still to be confirmed by CI.
+
+SHA-512, HKDF and AES-256-GCM come from .NET on every supported platform and are not behind the provider abstraction.
+
+**Interface contracts:**
+- Signing keys are 32-byte ML-DSA-87 seeds; signing is hedged (randomised) and the context is at most 255 bytes.
+- ML-KEM-1024 keys are 64-byte d‖z seeds (FIPS 203).
+- X25519 rejects an all-zero shared secret (small-order peer).
+- `Argon2idParameters` enforces the RFC 9106 domain, a salt of at least 16 bytes and output of at least 4 bytes.
+- Wrong-length inputs throw `CryptographicException`, and so do invalid ML-KEM encapsulation keys. A wrong-length signature fails verification.
+- Bounded KDF limits for key files belong to the key-file format increment.
+
+**Known-answer vectors** are in `tests/IT.Cryptography.Tests/Vectors`:
+
+| Source | Vectors |
+|---|---|
+| NIST ACVP-Server, pinned commit `c719d09ba78c58c8a2083f0967c23fafb2e088bc` | ML-DSA-87 keyGen (5) and sigVer (7, including invalid signatures); ML-KEM-1024 keyGen (3), decapsulation (10) and encapsulation-key check (10) |
+| RFC 7748 §6.1 | X25519 |
+| RFC 9106 §5.3 | Argon2id |
+
+In the ACVP decapsulation vectors, `testPassed=false` ("modified ciphertext") cases list the FIPS 203 implicit-rejection secret as `k`. The test therefore requires every case to reproduce `k`. A first version that expected a mismatch failed on tcId 97 for both providers, which confirmed this reading.
+
+**Tests:** `tests/IT.Cryptography.Tests`, 25 tests:
+- Known-answer tests run for each provider.
+- Cross-provider tests: platform signs and managed verifies, and the reverse; KEM in both directions; identical public keys from the same seed.
+- Context binding, tamper and length rejection, small-order X25519, Argon2id parameter validation, and provider resolution.
+- A provider lacking an algorithm on the current runtime is reported as **skipped**, never passed.
+
+| Command | Platform | Result |
+|---|---|---|
+| `dotnet test tests/IT.Cryptography.Tests -c Release` | Windows | 22 passed, 0 failed, 3 skipped (platform X25519 unavailable) |
+| same | WSL Ubuntu 26.04 | 22 passed, 0 failed, 3 skipped (platform X25519 unavailable) |
+| `dotnet build IT.Network.slnx -c Release` | Windows | 0 warnings, 0 errors |
+| `dotnet test --solution IT.Network.slnx -c Release --no-build` | Windows | 113 total, 74 passed, 0 failed, 39 skipped (the other skips are native tests needing the native build) |
+
+**Failures fixed during the increment:**
+- On Ubuntu the ek-check test expected exactly `CryptographicException`, but OpenSSL throws a subclass. The tests now accept any `CryptographicException`, which matches the contract.
+- The decapsulation-vector interpretation described above.
+
+The project is added to `native/verify-linux.sh` and `native/build-windows.ps1`.
+
+**Not yet verified:** NativeAOT publish with BouncyCastle (trim and AOT warnings), to be checked before release packaging.
+
+### Format choices (proposals, not frozen)
+These will be implemented in later increments as clearly marked proposals and frozen only after owner review:
+- Identity suite ID (`mldsa87-sha512` proposed).
+- Fingerprint domain-separated encoding.
+- Encrypted key file format (Argon2id + AES-256-GCM).
+- Mnemonic format (BIP-39 24 words candidate; wordlist licence to be verified).
+
+### Next action
+Increment 2: `IT.Identity` suite registry, fingerprint and canonical peer ID encode/decode, with strict base32 tests.

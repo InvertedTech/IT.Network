@@ -18,6 +18,7 @@
     <Project Path="src/IT.Network/IT.Network.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/IT.Cryptography.Tests/IT.Cryptography.Tests.csproj" />
     <Project Path="tests/IT.HyperDHT.Native.Tests/IT.HyperDHT.Native.Tests.csproj" />
     <Project Path="tests/IT.HyperDHT.Tests/IT.HyperDHT.Tests.csproj" />
     <Project Path="tests/IT.Network.Architecture.Tests/IT.Network.Architecture.Tests.csproj" />

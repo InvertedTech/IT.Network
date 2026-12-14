@@ -111,6 +111,7 @@ if ($Verify) {
     $env:ITNET_ABI_PROBE_OUTPUT = $probeOutput
     Push-Location $root
     try {
+        Invoke-Checked dotnet @('test', '--project', 'tests/IT.Cryptography.Tests', '-c', 'Release')
         Invoke-Checked dotnet @('test', '--project', 'tests/IT.HyperDHT.Native.Tests', '-c', 'Release')
         Invoke-Checked dotnet @('test', '--project', 'tests/IT.HyperDHT.Tests', '-c', 'Release')
         Invoke-Checked dotnet @('test', '--project', 'tests/IT.Network.TestHarness.Tests', '-c', 'Release')
