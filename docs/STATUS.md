@@ -7,7 +7,7 @@
 | 3–8 | Pending | None |
 
 ## Open gates
-- Phase 2 gate: win-x64 clean-machine load (VC++ runtime packaging) and real NAT evidence (currently pending). See the Phase 2 gate assessment.
+- Phase 2 gate: real NAT evidence (currently pending). win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13). See the Phase 2 gate assessment.
 - Reviewed secure protocol and PQC provider selection.
 - Canonical key encodings, mnemonic format, root entropy and encrypted file format.
 - Rekey thresholds and supported runtime matrix.
@@ -304,12 +304,12 @@ The first local-testnet run of the isolation probe failed, which exposed two ups
 | JS interop both ways, pinned versions | **Met** for 6.29.1 and 6.37.0 | CI run 49167125909, 27/27 on both RIDs |
 | Cancellation/disposal tests | **Met** | `Query_cancellation_reaches_the_native_query`, `Disposing_a_node_fails_pending_work_and_closes_streams`, `Disposing_a_stream_aborts_the_peer`; harness disconnect propagation. Connect cancellation (decision 16) has no dedicated test |
 | Isolated network test | **Met** (linux-x64) | strace isolation test in CI, plus a negative control against unpatched upstream |
-| Clean consumer native load | **Met for linux-x64**; **win-x64 pending** | Toolchain-free container (above). win-x64 is a package-layout test only until the VC++ runtime decision |
+| Clean consumer native load | **Met for linux-x64**; **win-x64 pending (accepted by owner 2026-12-13)** | Toolchain-free container (above). win-x64 is a package-layout test only until the VC++ runtime decision |
 | Real NAT evidence or pending status | **Pending** | No real-NAT/CGNAT/cellular run. The flat-bridge firewalled finding (above) is to be investigated in that work |
 
 **Gate result: not yet passed. Blocked on owner decisions:**
 1. ~~Decision 12: defer `IT.Network.Abstractions` transport contracts until after the raw gate.~~ **Approved 2026-12-13.**
-2. Whether win-x64 clean-machine load may stay pending until the VC++ runtime packaging decision (docs/06-release.md), or must be resolved now.
+2. ~~Whether win-x64 clean-machine load may stay pending until the VC++ runtime packaging decision (docs/06-release.md), or must be resolved now.~~ **Owner decision 2026-12-13: stays pending until release packaging** (option a; static `/MT` and bundled redistributables were not chosen).
 3. Whether a recorded **pending** NAT status satisfies this gate (the phase text allows "pending status"), with real-NAT testing scheduled as separate opt-in Internet tests.
 
 ### Next action
