@@ -4,7 +4,7 @@
 |---|---|---|
 | 1 Native foundation | **Gate passed** (linux-x64, win-x64; CI run 49078640539) | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
 | 2 Raw HyperDHT transport | **Gate passed** (owner acceptance 2026-12-14) | See Phase 2 gate assessment below |
-| 3 Cryptography and identity | **In progress** (increments 1–3: crypto providers, peer IDs, key files) | See Phase 3 below |
+| 3 Cryptography and identity | **In progress** (increments 1–4: crypto providers, peer IDs, key files, device delegation; mnemonic blocked on owner) | See Phase 3 below |
 | 4–8 | Pending | None |
 
 ## Open gates
@@ -549,7 +549,48 @@ These will be implemented in later increments as clearly marked proposals and fr
 - Identity suite ID (`mldsa87-sha512`, implemented in increment 2).
 - Fingerprint domain-separated encoding (implemented in increment 2).
 - Encrypted key file format (Argon2id + AES-256-GCM, implemented in increment 3).
+- Device delegation and revocation records and their signing contexts (implemented in increment 4).
 - Mnemonic format (BIP-39 24 words candidate; wordlist licence to be verified).
 
+### Increment 4: device delegation and revocation (proposal v1, not frozen)
+Mnemonic recovery is **blocked on an owner decision** (mnemonic format; the owner was asked and has not answered), so this increment implemented delegation first, as planned.
+
+**Code (`src/IT.Identity`):**
+- `IdentityKey`: `Generate`, `FromSeed` (deterministic from the 32-byte ML-DSA seed), `PublicKey`, `PeerId`, `ExportSeed`, and `Dispose`, which zeroes the seed. Signing is `internal` and takes a fixed `SigningDomain`. **There is no public signing API**; a reflection test asserts this.
+- `SigningDomain`: FIPS 204 ML-DSA context strings `IT.Network device delegation v1` and `IT.Network device revocation v1`.
+- `IdentityPublicKey`: suite plus key, with value equality and `PeerId`.
+- `DeviceDelegation` layout: `ITNETDLG` | version 1 | primary key (`u8 idLen | suite id | u16 pkLen | pk`) | device key | 16-byte random delegation ID | i64 issued (Unix seconds) | i64 expires (0 = none) | u16 sigLen | ML-DSA-87 signature over all preceding bytes.
+- `DeviceRevocation` layout: `ITNETRVK` | version 1 | primary key | delegation ID | i64 revokedAt | u16 sigLen | signature.
+  - A revocation applies only when both the primary key and the delegation ID match. This makes each device individually revocable.
+- `Check(now, revocations)` returns `Valid`, `NotYetValid`, `Expired` or `Revoked`.
+- Decoding is strict:
+  - Records are capped at 16 KiB.
+  - Exact lengths are required and trailing data is rejected.
+  - Suites must be registered and timestamps must be in range.
+  - Malformed input throws `FormatException`; a bad signature throws `CryptographicException`.
+
+**Tests (`DelegationTests`, 7 new):**
+- Seed determinism and disposal; no public signing method.
+- Round-trip with verification under the platform-first and managed-only provider sets.
+- Validity window boundaries; self-delegation and expiry ≤ issued are rejected.
+- Per-device revocation, and a revocation from a different primary does not apply.
+- Tamper sweep across the header and a stride through the record; truncation, trailing bytes and oversize records are rejected.
+- Wrong-signer and wrong-domain (revocation context) signatures are rejected; swapping the primary key or mixing record types fails.
+- An unregistered suite is rejected.
+
+A code-review agent reviewed increments 2–4 (`0933e44..HEAD` plus this increment) and reported no significant issues.
+
+| Command | Platform | Result |
+|---|---|---|
+| `dotnet build IT.Network.slnx -c Release` | Windows | 0 warnings, 0 errors |
+| `dotnet test --project tests/IT.Identity.Tests -c Release` | Windows | 48 passed, 0 failed, 0 skipped |
+| same (plus `IT.Cryptography.Tests`) | WSL Ubuntu 26.04 | Identity 48 passed; Cryptography 22 passed, 3 skipped (platform X25519) |
+| `dotnet test --solution IT.Network.slnx -c Release --no-build` | Windows | 161 total, 122 passed, 0 failed, 39 skipped (native tests needing the native build) |
+
 ### Next action
-Increment 4: mnemonic recovery. This needs an owner decision on the mnemonic format and root entropy (BIP-39 24 words / 256-bit candidate) before implementation; device delegation and revocation records can proceed in parallel.
+- Mnemonic recovery and deterministic recovery: **blocked** on the owner's choice of mnemonic format (BIP-39 24 words / 256-bit recommended).
+- Remaining unblocked Phase 3 work:
+  - Peer trust provider hooks.
+  - The random transport key policy.
+  - Harness updates.
+  - NativeAOT publish check.
