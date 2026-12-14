@@ -328,6 +328,41 @@ NatProbe CLI (`apps/IT.Network.NatProbe`):
   - Windows: 28 passed, 2 skipped (no local native).
   - WSL `native/verify-linux.sh`: NatProbe 30/30; Native 16/16; HyperDHT 22 passed and 6 skipped (JS oracle); Harness 10/10.
   - Windows Release build: 0 warnings.
+- Workflow `.github/workflows/natprobe.yml` (`ac84a34`): a locked solution restore runs first, then the RID publish uses `-p:RestoreLockedMode=false`, because the RID-less lock files do not list runtime packs (NU1004). Build-only run 49208817737 succeeded.
+
+### Real-NAT results (2026-12-14, executed)
+Setup:
+- Azure VM `natvm` (eastus, Ubuntu 24.04.5) built from `0118c65` and fork `8c96802`.
+- Four bootstrap nodes run as systemd units on UDP 49737-49740 (`--host <public> --bind 0.0.0.0`, one health file each), all on one public IP.
+- Probes: `--no-local` (forces the public path) unless noted, with a 1 MiB echo plus 10 RTT pings. Raw JSON lines are kept outside the repo (addresses redacted).
+
+| Scenario | Result | Connect | RTT median | Notes |
+|---|---|---|---|---|
+| WSL (double NAT: home router and WSL NAT) → VM listener | ok, sha256 match | 172 ms | ~36 ms | |
+| VM → WSL listener | ok, sha256 match | 144 ms | ~37 ms | Not port-preserving: bound 48885, seen 58807 |
+| Windows host (home NAT, win-x64 workflow bundle) → VM | ok, sha256 match | 158 ms | ~37 ms | |
+| VM → Windows listener | ok, sha256 match | 136 ms | ~37 ms | Bound 59720, seen 59723 |
+| GitHub ubuntu-24.04 runner → WSL listener (run 49209133071) | ok, sha256 match | 127 ms | 37.9 ms | Listener counted 5 consistent punches |
+| GitHub windows-2025 runner → WSL listener (run 49209133071) | ok, sha256 match | 329 ms | 66.3 ms | Listener counted 5 consistent punches |
+| Windows → WSL, same NAT, local connections allowed | ok, sha256 match | 126 ms | 0.39 ms | Private LAN path |
+| WSL → Windows, same NAT, local connections allowed | **failed** at connect: native -6 `holepunch timeout` | | | Not investigated; possibly host firewall on the Windows listener. Not a gate item |
+| WSL → Windows, same NAT, `--no-local` (fixed fork `6a13dee`) | **failed cleanly** at connect: native -5 `holepunch failed` | | | Before the fix this crashed the process (below) |
+
+Observations:
+- Client-side counters were all 0, so the path is `unclassified` (direct after the handshake, with no client punch round and no relay). The listener did count punch rounds.
+- `publicEndPoint` stayed null on every node, so the NAT type is unknown. The likely cause is that all bootstraps share one IP, which gives the NAT sampler too few distinct samples. Not verified.
+- Not covered: CGNAT, cellular, symmetric NAT, and relay through a third peer.
+
+**Memory-safety finding (fixed in fork `6a13dee`):**
+- Symptom: same-NAT `--no-local` connects crashed the client deterministically. Windows exited with 0xC0000374 (heap corruption); Linux printed glibc "double free or corruption" and aborted. Loopback did not reproduce it.
+- Cause: a gdb backtrace showed the abort in `Holepuncher::destroy()`, called from a punch timer. Clearing `on_reset_` in place dropped the last `shared_ptr<PunchState>`. `~PunchState` then ran `~Holepuncher`, which destroyed the same closure a second time.
+- Fix: `destroy()` moves its callbacks into locals before clearing them, and `PunchState::complete()` pins itself with `shared_from_this()`.
+- Evidence:
+  - Regression test `Holepuncher.DestroyReleasingLastOwnerReferenceIsSafe` aborts without the fix ("free(): double free detected in tcache 2") and passes with it.
+  - Fork unit suite: 1180 tests, with the same 6 environmental failures.
+  - The real-network scenario now fails cleanly (row above).
+- The same code exists upstream (47e6ee9). Reporting it upstream needs owner approval.
+- The windows-2025 runner and Windows-host bundles above were built before the fix.
 
 ### Phase 2 gate assessment (2026-12-14)
 | Criterion | State | Evidence |
@@ -337,12 +372,12 @@ NatProbe CLI (`apps/IT.Network.NatProbe`):
 | Cancellation/disposal tests | **Met** | `Query_cancellation_reaches_the_native_query`, `Disposing_a_node_fails_pending_work_and_closes_streams`, `Disposing_a_stream_aborts_the_peer`; harness disconnect propagation. Connect cancellation (decision 16) has no dedicated test |
 | Isolated network test | **Met** (linux-x64) | strace isolation test in CI, plus a negative control against unpatched upstream |
 | Clean consumer native load | **Met for linux-x64**; **win-x64 pending (accepted by owner 2026-12-13)** | Toolchain-free container (above). win-x64 is a package-layout test only until the VC++ runtime decision |
-| Real NAT evidence or pending status | **Pending** | No real-NAT/CGNAT/cellular run. The flat-bridge firewalled finding (above) is to be investigated in that work |
+| Real NAT evidence or pending status | **Partially met** | Home NAT and double NAT ↔ cloud VM, and GitHub runners → home double NAT, all passed (Real-NAT results above). A double free found during testing is fixed in fork `6a13dee`. Same-NAT connects fail cleanly. CGNAT, cellular and symmetric NAT are still pending; NAT type unknown |
 
 **Gate result: not yet passed. Blocked on owner decisions:**
 1. ~~Decision 12: defer `IT.Network.Abstractions` transport contracts until after the raw gate.~~ **Approved 2026-12-13.**
 2. ~~Whether win-x64 clean-machine load may stay pending until the VC++ runtime packaging decision (docs/06-release.md), or must be resolved now.~~ **Owner decision 2026-12-13: stays pending until release packaging** (option a; static `/MT` and bundled redistributables were not chosen).
-3. Whether a recorded **pending** NAT status satisfies this gate (the phase text allows "pending status"), with real-NAT testing scheduled as separate opt-in Internet tests.
+3. Whether the partial real-NAT evidence above, with CGNAT, cellular and symmetric NAT recorded as **pending**, satisfies this gate (the phase text allows "pending status").
 
 ### Next action
-Owner review of the three items above. Do not start Phase 3 until the Phase 2 gate is accepted.
+Owner review of item 3 and of upstream reporting for the holepunch double free. Do not start Phase 3 until the Phase 2 gate is accepted.
