@@ -4,14 +4,14 @@
 |---|---|---|
 | 1 Native foundation | **Gate passed** (linux-x64, win-x64; CI run 49078640539) | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
 | 2 Raw HyperDHT transport | **Gate passed** (owner acceptance 2026-12-14) | See Phase 2 gate assessment below |
-| 3 Cryptography and identity | **In progress** (increments 1–6: crypto providers, peer IDs, key files, device delegation, trust hooks, harness identity; linux-x64 AOT verified; mnemonic blocked on owner) | See Phase 3 below |
+| 3 Cryptography and identity | **Gate passed** (2026-12-15; increments 1–7 including BIP-39 recovery; linux-x64 AOT verified) | See Phase 3 gate assessment below |
 | 4–8 | Pending | None |
 
 ## Open gates
 - Phase 2 gate passed; CGNAT, cellular and symmetric NAT evidence remain pending opt-in tests. win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13).
 - PQC provider strategy: option A (platform first, BouncyCastle fallback) applied as an assumption pending owner confirmation. See Phase 3.
 - Reviewed secure protocol and PQC provider selection.
-- Canonical key encodings, mnemonic format, root entropy and encrypted file format.
+- Canonical key encodings, root entropy and encrypted file format: v1 frozen (owner 2026-12-13); mnemonic is BIP-39, 24 words (implemented). An independent security review remains a release gate.
 - Rekey thresholds and supported runtime matrix.
 - Package names, publishing credentials and original code license (repo currently contains an AGPL-3.0 LICENSE).
 - Identity disclosure policy not separately approved; no additional concealment features.
@@ -737,20 +737,74 @@ New tests:
 
 Code review found one issue, now fixed. Closing the window during a background generate or load could store a new key in an already-disposed session, so its seed would never be cleared. `IdentitySession` now takes a lock, and a key that arrives after dispose is disposed immediately with `ObjectDisposedException`.
 
+### Increment 7: BIP-39 recovery phrase (2026-12-15)
+Owner decision 2026-12-13: BIP-39, 24 words.
+
+**Design (no new cryptography):**
+- Only the BIP-39 entropy ↔ mnemonic encoding is used: 256-bit entropy, an 8-bit SHA-256 checksum, 24 × 11-bit indices into the English wordlist.
+- The entropy is exactly the 32-byte ML-DSA-87 identity seed.
+- The BIP-39 PBKDF2 "mnemonic to seed" step and its passphrase are **not** used; they exist for BIP-32 wallets. A wallet phrase therefore restores an unrelated identity, and no extra passphrase is supported.
+
+**API:**
+- `RecoveryPhrase.Encode/Decode`
+- `IdentityKey.ExportRecoveryPhrase()`
+- `IdentityKey.FromRecoveryPhrase(phrase, crypto)`, which always uses the `mldsa87-sha512` suite.
+
+**Decode rules:**
+- At most 512 characters, ASCII only.
+- Split on any whitespace; words match case-insensitively and must be full words (no 4-letter-prefix shortcut).
+- Exactly 24 words, and the checksum must match.
+- `FormatException` messages give positions or counts, never words.
+- Intermediate bit and hash buffers and the decoded seed are zeroed. The returned phrase string cannot be wiped; the docs say never to log or display it in diagnostics.
+- The harness does not display phrases.
+
+**Wordlist:**
+- `src/IT.Identity/Bip39/english.txt` from bitcoin/bips commit `ce1862ac6bcffa1dd20aad858380e51e66e949ea`. BIP-39 states "This BIP falls under the MIT License".
+- Embedded as a resource (AOT-safe), 2048 words.
+- SHA-256 `2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda` is checked at load; a mismatch throws.
+- `.gitattributes` marks it `-text` so autocrlf checkouts keep the exact bytes. Attribution is in `src/IT.Identity/Bip39/NOTICE.md`.
+
+**Vectors:** `tests/IT.Identity.Tests/Vectors/bip39-english-256.json` holds the 8 256-bit English entries from trezor/python-mnemonic `vectors.json` (MIT). Only entropy and mnemonic are used.
+
+**Tests** (`RecoveryPhraseTests`, 17 cases):
+- Encode and decode against the vectors.
+- Whitespace and case normalisation.
+- Rejection of wrong word counts, an unknown word, a non-ASCII word, 4-letter prefixes, over-length and empty input, and swapped words; no rejection message echoes a word.
+- A wrong last word fails the checksum.
+- Wrong entropy sizes.
+- An identity round trip to the same peer ID and seed on the default and managed-only provider sets.
+- A seed-vector peer ID match.
+- Export after dispose.
+
+`AotSmoke` gained a BIP-39 vector plus identity round-trip check.
+
+**Evidence:**
+
+| Check | Result |
+|---|---|
+| `dotnet build IT.Network.slnx -c Release` (Windows, SDK 10.0.405) | 0 warnings, 0 errors |
+| `dotnet test --solution IT.Network.slnx -c Release --no-build` (Windows CNG), 3 runs | 189 total, 150 passed, 39 skipped (native), 0 failed each run |
+| WSL Ubuntu, OpenSSL 3.5 (`idtest.sh`) | Cryptography 25 total, 22 passed, 3 skipped; Identity 72/72 passed |
+| WSL linux-x64 NativeAOT `AotSmoke` (locked restore, runtime 10.0.16) | All checks passed, including BIP-39; exit 0 |
+| Code review (agent) | No significant issues (bit packing at the buffer end, line endings, leakage and vectors checked) |
+
+**Failure seen and fixed:** the first full run had 1 failure. The test cut random words to 4-letter prefixes, which throws on 3-letter words such as "art". The test now uses a fixed reference phrase. This was a test bug only.
+
 ### Phase 3 gate assessment (2026-12-15)
 | Gate item (`docs/phases/03.md`) | Status | Evidence |
 |---|---|---|
 | Known-answer and cross-provider tests | Met | Increment 1. Known-answer tests run for each provider. Cross-provider ML-DSA-87 and ML-KEM-1024 tests (platform ↔ BouncyCastle) ran on Windows CNG (local and windows-2025 CI) and WSL OpenSSL 3.5. They are skipped on Ubuntu 24.04 and macOS-15, which have no platform PQC |
-| Deterministic recovery | **Not met (blocked)** | Seed → key → peer ID is deterministic (`IdentityKey.FromSeed`; key file reload test). Mnemonic recovery is not implemented until the owner picks a format |
+| Deterministic recovery | Met | Seed → key → peer ID is deterministic (`IdentityKey.FromSeed`; key file reload test). Increment 7: BIP-39 24-word recovery phrase, 8 Trezor reference vectors, phrase → same peer ID on both provider sets, Windows CNG, WSL OpenSSL 3.5 and linux-x64 NativeAOT |
 | Tamper and wrong-password rejection | Met | Increment 3 key file tests (bit-flip loop, wrong passphrase, content type, limits); harness wrong-passphrase test |
 | Canonical encoding tests | Met | Increments 2 and 4: peer ID, delegation and revocation decode/encode round trips, plus trailing-data and non-canonical rejection |
 | Delegation and revocation checks | Met | Increments 4 and 5: expiry, revocation, a wrong primary, tampering, a revoked device without a delegation |
 | No public identity signing API | Met | `IdentityKey.Sign` is internal; only domain-separated delegation and revocation issuers sign |
 | Unresolved format choices documented before freezing | **Met (owner decision 2026-12-13)**: v1 frozen for suite ID and fingerprint, key file layout and limits, content-type naming, delegation record and context, revocation record and context. Trust API semantics and provider strategy option A remain proposals until the Phase 4 gate. Frozen means stable, not security-reviewed; an independent review stays a release gate | Increment sections above document every layout, context and limit |
 
-**Gate result: NOT PASSED.** Every implementable item is met. Two owner actions remain: choosing the mnemonic format (which unblocks deterministic recovery) and reviewing and freezing the formats. Phase 4 does not start until these are resolved or the owner revises the scope.
+**Gate result: PASSED (2026-12-15, after increment 7).** Every gate item is met. Carried forward, not blocking this gate:
+- Trust API semantics and provider strategy option A are frozen at the Phase 4 gate (owner decision).
+- An independent security review of the frozen formats remains a release gate.
+- macOS NativeAOT evidence is pending runner capacity; the macOS jobs are non-blocking.
 
 ### Next action
-- Mnemonic recovery: **owner decision 2026-12-13: BIP-39, 24 words (256-bit entropy = the ML-DSA-87 seed).** Not yet implemented; verify the BIP-39 English wordlist licence first.
-- No owner decisions outstanding for Phase 3. The SDK bump, NativeAOT CI and format freeze are resolved.
-- Remaining Phase 3 work: BIP-39 mnemonic recovery (the last unmet gate item), then a final gate assessment.
+- Phase 3 is complete. Phase 4 (secure sessions) starts only after the owner confirms.

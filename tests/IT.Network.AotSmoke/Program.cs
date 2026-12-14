@@ -105,5 +105,13 @@ Check("Peer ID text round trip", () =>
     return PeerId.Parse(key.PeerId.ToString()).Equals(key.PeerId);
 });
 
+Check("BIP-39 recovery phrase vector and identity round trip", () =>
+{
+    var vector = RecoveryPhrase.Encode(new byte[32]) == string.Join(' ', Enumerable.Repeat("abandon", 23).Append("art"));
+    using var key = IdentityKey.Generate();
+    using var restored = IdentityKey.FromRecoveryPhrase(key.ExportRecoveryPhrase());
+    return vector && restored.PeerId.Equals(key.PeerId);
+});
+
 Console.WriteLine(failures == 0 ? "AOT smoke: all checks passed" : $"AOT smoke: {failures} check(s) failed");
 return failures == 0 ? 0 : 1;

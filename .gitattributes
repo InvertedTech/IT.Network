@@ -1,2 +1,4 @@
 *.sh text eol=lf
 src/IT.HyperDHT.Native/Generated/** text eol=lf
+# Pinned by SHA-256 in RecoveryPhrase; must keep its exact upstream bytes (LF).
+src/IT.Identity/Bip39/english.txt -text

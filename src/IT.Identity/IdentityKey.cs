@@ -68,6 +68,31 @@ public sealed class IdentityKey : IDisposable
         return (byte[])_seed.Clone();
     }
 
+    /// <summary>
+    /// Returns the seed as a 24-word BIP-39 recovery phrase (see <see cref="RecoveryPhrase"/>). The phrase is as
+    /// sensitive as the private key and cannot be wiped from memory; never log or display it in diagnostics.
+    /// </summary>
+    public string ExportRecoveryPhrase()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return RecoveryPhrase.Encode(_seed);
+    }
+
+    /// <summary>Restores a key in <see cref="IdentitySuite.MLDsa87Sha512"/> from a 24-word BIP-39 recovery phrase.</summary>
+    /// <exception cref="FormatException">The phrase is malformed or fails its checksum.</exception>
+    public static IdentityKey FromRecoveryPhrase(string phrase, CryptoProviderSet? crypto = null)
+    {
+        var seed = RecoveryPhrase.Decode(phrase);
+        try
+        {
+            return FromSeed(IdentitySuite.MLDsa87Sha512, seed, crypto);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(seed);
+        }
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

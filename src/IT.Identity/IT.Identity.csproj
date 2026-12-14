@@ -9,6 +9,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- BIP-39 English wordlist, MIT, https://github.com/bitcoin/bips/blob/ce1862ac6bcffa1dd20aad858380e51e66e949ea/bip-0039/english.txt -->
+    <EmbeddedResource Include="Bip39\english.txt" LogicalName="IT.Identity.Bip39.english.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="IT.Identity.Tests" />
   </ItemGroup>
 
