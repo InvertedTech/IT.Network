@@ -202,6 +202,10 @@ public sealed class TlsSecureSessionTests : IDisposable
             catch (IOException)
             {
             }
+            catch (ObjectDisposedException)
+            {
+                // The client stream is disposed below once the server has refused the handshake.
+            }
         }, Ct);
 
         var ex = await Assert.ThrowsAsync<SecureSessionException>(() => accept);
