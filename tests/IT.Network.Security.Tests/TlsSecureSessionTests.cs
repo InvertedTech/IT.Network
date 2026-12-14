@@ -74,6 +74,47 @@ public sealed class TlsSecureSessionTests : IDisposable
         Assert.Contains("bad_certificate", serverEx.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Unpinned_initiator_authenticates_any_identity_and_applies_trust()
+    {
+        var (c, s) = await Loopback.CreatePairAsync();
+        var accept = _provider.AcceptAsync(s, _server, cancellationToken: Ct);
+        await using (var client = await _provider.ConnectToAnyPeerAsync(c, _client, cancellationToken: Ct))
+        await using (var server = await accept)
+        {
+            Assert.Equal(_server.PeerId, client.Peer.PeerId);
+            Assert.True(client.IsInitiator);
+            Assert.Equal(_client.PeerId, server.Peer.PeerId);
+        }
+
+        // Only the trust provider decides: a rejecting provider fails the unpinned handshake.
+        (c, s) = await Loopback.CreatePairAsync();
+        accept = _provider.AcceptAsync(s, _server, cancellationToken: Ct);
+        var rejectAll = new SecureSessionOptions
+        {
+            TrustProvider = PeerTrustProviders.FromDelegate((_, _) => ValueTask.FromResult(PeerTrustResult.Rejected("not on the list"))),
+        };
+        var ex = await Assert.ThrowsAsync<SecureSessionException>(() => _provider.ConnectToAnyPeerAsync(c, _client, rejectAll, Ct));
+        Assert.Equal(SecureSessionError.PeerRejected, ex.Error);
+        await Assert.ThrowsAnyAsync<Exception>(async () =>
+        {
+            await using var server = await accept;
+            Assert.Equal(0, await server.ReadAsync(new byte[1], Ct));
+        });
+    }
+
+    [Fact]
+    public async Task Unpinned_initiator_still_requires_the_hybrid_suite()
+    {
+        var (c, s) = await Loopback.CreatePairAsync();
+        var server = CustomTlsServer.RunAsync(s, new CustomTlsServer([NamedGroup.X25519MLKEM768], _server));
+
+        var ex = await Assert.ThrowsAsync<SecureSessionException>(() => _provider.ConnectToAnyPeerAsync(c, _client, cancellationToken: Ct));
+        Assert.Equal(SecureSessionError.HandshakeFailed, ex.Error);
+        await Assert.ThrowsAnyAsync<IOException>(() => server);
+        s.Dispose();
+    }
+
     [Theory]
     [InlineData(NamedGroup.X25519MLKEM768)]
     [InlineData(NamedGroup.SecP256r1MLKEM768)]

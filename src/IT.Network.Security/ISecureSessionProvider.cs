@@ -21,6 +21,19 @@ public interface ISecureSessionProvider
     Task<SecureSession> ConnectAsync(Stream transport, IdentityKey localIdentity, PeerId expectedPeer, SecureSessionOptions? options = null, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Runs the initiator handshake on <paramref name="transport"/> without pinning the responder's identity: any peer
+    /// that completes the same mandatory PQC handshake with a valid identity is authenticated, and
+    /// <see cref="SecureSessionOptions.TrustProvider"/> alone decides whether it is admitted. Use this only when the
+    /// responder's identity is not known in advance (for example peers found through a swarm topic), and use a trust
+    /// provider that is not <see cref="IT.Identity.Trust.PeerTrustProviders.Open"/> unless any identity is acceptable. The
+    /// initiator's certificate is disclosed to whoever answers. The session takes ownership of the transport, which is
+    /// disposed if the handshake fails.
+    /// </summary>
+    /// <exception cref="SecureSessionException">The handshake failed, timed out, was refused by a limit, or the peer was rejected.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    Task<SecureSession> ConnectToAnyPeerAsync(Stream transport, IdentityKey localIdentity, SecureSessionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Runs the responder handshake on <paramref name="transport"/> and authenticates the initiator. The session takes
     /// ownership of the transport, which is disposed if the handshake fails.
     /// </summary>

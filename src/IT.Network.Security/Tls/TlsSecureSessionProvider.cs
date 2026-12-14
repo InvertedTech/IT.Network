@@ -42,14 +42,18 @@ public sealed class TlsSecureSessionProvider : ISecureSessionProvider
     public Task<SecureSession> ConnectAsync(Stream transport, IdentityKey localIdentity, PeerId expectedPeer, SecureSessionOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(expectedPeer);
-        return HandshakeAsync(transport, localIdentity, expectedPeer, options, cancellationToken);
+        return HandshakeAsync(transport, localIdentity, initiator: true, expectedPeer, options, cancellationToken);
     }
 
     /// <inheritdoc />
-    public Task<SecureSession> AcceptAsync(Stream transport, IdentityKey localIdentity, SecureSessionOptions? options = null, CancellationToken cancellationToken = default) =>
-        HandshakeAsync(transport, localIdentity, null, options, cancellationToken);
+    public Task<SecureSession> ConnectToAnyPeerAsync(Stream transport, IdentityKey localIdentity, SecureSessionOptions? options = null, CancellationToken cancellationToken = default) =>
+        HandshakeAsync(transport, localIdentity, initiator: true, null, options, cancellationToken);
 
-    private async Task<SecureSession> HandshakeAsync(Stream transport, IdentityKey localIdentity, PeerId? expectedPeer, SecureSessionOptions? options, CancellationToken cancellationToken)
+    /// <inheritdoc />
+    public Task<SecureSession> AcceptAsync(Stream transport, IdentityKey localIdentity, SecureSessionOptions? options = null, CancellationToken cancellationToken = default) =>
+        HandshakeAsync(transport, localIdentity, initiator: false, null, options, cancellationToken);
+
+    private async Task<SecureSession> HandshakeAsync(Stream transport, IdentityKey localIdentity, bool initiator, PeerId? expectedPeer, SecureSessionOptions? options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(localIdentity);
@@ -58,7 +62,7 @@ public sealed class TlsSecureSessionProvider : ISecureSessionProvider
         _ = localIdentity.PublicKey;
 
         // Rate limits and endpoint blocking apply to inbound handshakes, before any protocol processing.
-        var inbound = expectedPeer is null;
+        var inbound = !initiator;
         if (inbound && _admission.TryAdmit(options.RemoteEndpoint) is { } refusal)
         {
             await transport.DisposeAsync().ConfigureAwait(false);
@@ -81,7 +85,7 @@ public sealed class TlsSecureSessionProvider : ISecureSessionProvider
         try
         {
             var crypto = new BcTlsCrypto(new SecureRandom());
-            if (expectedPeer is not null)
+            if (initiator)
             {
                 var client = new PqTlsClient(crypto, localIdentity, expectedPeer);
                 var clientProtocol = new RekeyingClientProtocol();
@@ -129,7 +133,7 @@ public sealed class TlsSecureSessionProvider : ISecureSessionProvider
                 throw new SecureSessionException(SecureSessionError.PeerRejected, "The trust provider rejected the peer: " + trust.Reason);
             }
 
-            session = new TlsSecureSession(protocol, transport, authenticated, trust, expectedPeer is not null, options, _time);
+            session = new TlsSecureSession(protocol, transport, authenticated, trust, initiator, options, _time);
             return session;
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)

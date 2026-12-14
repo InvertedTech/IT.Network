@@ -18,12 +18,13 @@ internal interface IPqTlsPeer
 
 /// <summary>
 /// TLS 1.3 client restricted to the approved suite. Session resumption and early data are never offered; the server
-/// certificate must carry the expected peer's ML-DSA-87 key, checked before the client discloses its own certificate.
+/// certificate must carry a valid ML-DSA-87 identity and, when pinned, the expected peer's key, checked before the client
+/// discloses its own certificate.
 /// </summary>
-internal sealed class PqTlsClient(TlsCrypto crypto, IdentityKey localIdentity, PeerId expectedPeer) : DefaultTlsClient(crypto), IPqTlsPeer
+internal sealed class PqTlsClient(TlsCrypto crypto, IdentityKey localIdentity, PeerId? expectedPeer) : DefaultTlsClient(crypto), IPqTlsPeer
 {
     private readonly IdentityKey _localIdentity = localIdentity;
-    private readonly PeerId _expectedPeer = expectedPeer;
+    private readonly PeerId? _expectedPeer = expectedPeer;
 
     public TlsContext Context => m_context;
 
@@ -53,7 +54,7 @@ internal sealed class PqTlsClient(TlsCrypto crypto, IdentityKey localIdentity, P
         public void NotifyServerCertificate(TlsServerCertificate serverCertificate)
         {
             var identity = IdentityCertificate.ReadPeerIdentity(serverCertificate?.Certificate);
-            if (identity is null || !identity.PeerId.Equals(owner._expectedPeer))
+            if (identity is null || (owner._expectedPeer is not null && !identity.PeerId.Equals(owner._expectedPeer)))
             {
                 owner.IdentityRejected = true;
                 throw new TlsFatalAlert(AlertDescription.bad_certificate);
