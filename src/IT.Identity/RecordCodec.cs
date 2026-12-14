@@ -31,6 +31,13 @@ internal static class RecordCodec
         output.AddRange(buffer.ToArray());
     }
 
+    public static void WriteUInt64(List<byte> output, ulong value)
+    {
+        Span<byte> buffer = stackalloc byte[8];
+        BinaryPrimitives.WriteUInt64BigEndian(buffer, value);
+        output.AddRange(buffer.ToArray());
+    }
+
     public ref struct Reader(ReadOnlySpan<byte> data)
     {
         private readonly ReadOnlySpan<byte> _data = data;
@@ -56,6 +63,8 @@ internal static class RecordCodec
         public int UInt16() => BinaryPrimitives.ReadUInt16BigEndian(Bytes(2));
 
         public long Int64() => BinaryPrimitives.ReadInt64BigEndian(Bytes(8));
+
+        public ulong UInt64() => BinaryPrimitives.ReadUInt64BigEndian(Bytes(8));
 
         public void Magic(ReadOnlySpan<byte> magic, byte version)
         {

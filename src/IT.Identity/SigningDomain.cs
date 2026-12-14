@@ -11,4 +11,6 @@ internal static class SigningDomain
     public static ReadOnlySpan<byte> DeviceDelegation => "IT.Network device delegation v1"u8;
 
     public static ReadOnlySpan<byte> DeviceRevocation => "IT.Network device revocation v1"u8;
+
+    public static ReadOnlySpan<byte> ContactRecord => "IT.Network contact record v1"u8;
 }
