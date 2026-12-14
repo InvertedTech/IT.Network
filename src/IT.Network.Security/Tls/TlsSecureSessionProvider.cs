@@ -14,21 +14,29 @@ namespace IT.Network.Security.Tls;
 public sealed class TlsSecureSessionProvider : ISecureSessionProvider
 {
     private readonly SemaphoreSlim _handshakeSlots;
+    private readonly HandshakeAdmission _admission;
+    private readonly TimeProvider _time;
 
     /// <summary>Creates a provider.</summary>
-    /// <param name="maxConcurrentHandshakes">Handshakes beyond this limit fail immediately with <see cref="SecureSessionError.TooManyHandshakes"/>.</param>
-    public TlsSecureSessionProvider(int maxConcurrentHandshakes = 64)
+    /// <param name="limits">Handshake concurrency, inbound rate and endpoint blocking limits. Defaults to <see cref="HandshakeLimits.Default"/>.</param>
+    /// <param name="timeProvider">Clock for rate limits, blocks and rekey intervals. Defaults to <see cref="TimeProvider.System"/>.</param>
+    public TlsSecureSessionProvider(HandshakeLimits? limits = null, TimeProvider? timeProvider = null)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(maxConcurrentHandshakes, 1);
-        MaxConcurrentHandshakes = maxConcurrentHandshakes;
-        _handshakeSlots = new SemaphoreSlim(maxConcurrentHandshakes, maxConcurrentHandshakes);
+        Limits = limits ?? HandshakeLimits.Default;
+        Limits.Validate();
+        _time = timeProvider ?? TimeProvider.System;
+        _handshakeSlots = new SemaphoreSlim(Limits.MaxConcurrentHandshakes, Limits.MaxConcurrentHandshakes);
+        _admission = new HandshakeAdmission(Limits, _time);
     }
 
     /// <inheritdoc />
     public string Name => TlsSuite.ProviderName;
 
-    /// <summary>The concurrent handshake limit.</summary>
-    public int MaxConcurrentHandshakes { get; }
+    /// <summary>The handshake limits.</summary>
+    public HandshakeLimits Limits { get; }
+
+    /// <summary>Endpoints currently tracked for inbound rate limiting and blocking (diagnostics).</summary>
+    public int TrackedEndpoints => _admission.TrackedEndpoints;
 
     /// <inheritdoc />
     public Task<SecureSession> ConnectAsync(Stream transport, IdentityKey localIdentity, PeerId expectedPeer, SecureSessionOptions? options = null, CancellationToken cancellationToken = default)
@@ -49,6 +57,16 @@ public sealed class TlsSecureSessionProvider : ISecureSessionProvider
         options.Validate();
         _ = localIdentity.PublicKey;
 
+        // Rate limits and endpoint blocking apply to inbound handshakes, before any protocol processing.
+        var inbound = expectedPeer is null;
+        if (inbound && _admission.TryAdmit(options.RemoteEndpoint) is { } refusal)
+        {
+            await transport.DisposeAsync().ConfigureAwait(false);
+            throw new SecureSessionException(refusal, refusal == SecureSessionError.EndpointBlocked
+                ? "The remote endpoint is temporarily blocked."
+                : "The inbound handshake rate limit was reached.");
+        }
+
         if (!_handshakeSlots.Wait(0))
         {
             await transport.DisposeAsync().ConfigureAwait(false);
@@ -66,14 +84,14 @@ public sealed class TlsSecureSessionProvider : ISecureSessionProvider
             if (expectedPeer is not null)
             {
                 var client = new PqTlsClient(crypto, localIdentity, expectedPeer);
-                var clientProtocol = new TlsClientProtocol();
+                var clientProtocol = new RekeyingClientProtocol();
                 (protocol, peer) = (clientProtocol, client);
                 clientProtocol.Connect(client);
             }
             else
             {
                 var server = new PqTlsServer(crypto, localIdentity);
-                var serverProtocol = new TlsServerProtocol();
+                var serverProtocol = new RekeyingServerProtocol();
                 (protocol, peer) = (serverProtocol, server);
                 serverProtocol.Accept(server);
             }
@@ -111,7 +129,7 @@ public sealed class TlsSecureSessionProvider : ISecureSessionProvider
                 throw new SecureSessionException(SecureSessionError.PeerRejected, "The trust provider rejected the peer: " + trust.Reason);
             }
 
-            session = new TlsSecureSession(protocol, transport, authenticated, trust, expectedPeer is not null, options);
+            session = new TlsSecureSession(protocol, transport, authenticated, trust, expectedPeer is not null, options, _time);
             return session;
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
@@ -136,6 +154,13 @@ public sealed class TlsSecureSessionProvider : ISecureSessionProvider
         finally
         {
             _handshakeSlots.Release();
+
+            // Cancellation by the caller is not the peer's fault, so it does not count toward a block.
+            if (inbound && (session is not null || !cancellationToken.IsCancellationRequested))
+            {
+                _admission.Report(options.RemoteEndpoint, session is not null);
+            }
+
             if (session is null)
             {
                 await AbortAsync(protocol, transport).ConfigureAwait(false);

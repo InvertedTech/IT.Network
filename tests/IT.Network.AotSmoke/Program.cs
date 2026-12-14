@@ -116,7 +116,7 @@ Check("BIP-39 recovery phrase vector and identity round trip", () =>
     return vector && restored.PeerId.Equals(key.PeerId);
 });
 
-Check("Secure session: TLS 1.3 SecP384r1MLKEM1024 + mutual ML-DSA-87 over loopback TCP", () =>
+Check("Secure session: TLS 1.3 SecP384r1MLKEM1024 + mutual ML-DSA-87 + KeyUpdate over loopback TCP", () =>
 {
     using var clientKey = IdentityKey.Generate();
     using var serverKey = IdentityKey.Generate();
@@ -132,8 +132,12 @@ Check("Secure session: TLS 1.3 SecP384r1MLKEM1024 + mutual ML-DSA-87 over loopba
     client.Write("ping"u8);
     var buffer = new byte[4];
     server.ReadExactly(buffer);
-    return buffer.AsSpan().SequenceEqual("ping"u8) && server.Peer.PeerId.Equals(clientKey.PeerId)
-        && client.Parameters.KeyExchangeGroup == "SecP384r1MLKEM1024";
+    var ping = buffer.AsSpan().SequenceEqual("ping"u8);
+    client.UpdateKeysAsync().AsTask().GetAwaiter().GetResult();
+    client.Write("pong"u8);
+    server.ReadExactly(buffer);
+    return ping && buffer.AsSpan().SequenceEqual("pong"u8) && client.KeyUpdatesSent == 1 && server.KeyUpdatesReceived == 1
+        && server.Peer.PeerId.Equals(clientKey.PeerId) && client.Parameters.KeyExchangeGroup == "SecP384r1MLKEM1024";
 });
 
 Console.WriteLine(failures == 0 ? "AOT smoke: all checks passed" : $"AOT smoke: {failures} check(s) failed");

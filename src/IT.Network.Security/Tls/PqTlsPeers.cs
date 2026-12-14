@@ -33,6 +33,9 @@ internal sealed class PqTlsClient(TlsCrypto crypto, IdentityKey localIdentity, P
 
     public override TlsSession? GetSessionToResume() => null;
 
+    // No external PSKs: every session is a full certificate-authenticated hybrid handshake (defense in depth; BC defaults are also null).
+    public override IList<TlsPskExternal>? GetExternalPsks() => null;
+
     public override TlsAuthentication GetAuthentication() => new Authentication(this);
 
     protected override ProtocolVersion[] GetSupportedVersions() => ProtocolVersion.TLSv13.Only();
@@ -77,6 +80,8 @@ internal sealed class PqTlsServer(TlsCrypto crypto, IdentityKey localIdentity) :
     public bool IdentityRejected { get; private set; }
 
     public override int[] GetSupportedGroups() => TlsSuite.Groups;
+
+    public override TlsPskExternal? GetExternalPsk(IList<PskIdentity> identities) => null;
 
     public override CertificateRequest GetCertificateRequest() => new(TlsUtilities.EmptyBytes, [TlsSuite.MLDsa87], null, null);
 

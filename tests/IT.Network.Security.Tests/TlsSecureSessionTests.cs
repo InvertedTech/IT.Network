@@ -222,7 +222,7 @@ public sealed class TlsSecureSessionTests : IDisposable
     [Fact]
     public async Task Concurrent_handshake_limit_is_enforced()
     {
-        var provider = new TlsSecureSessionProvider(maxConcurrentHandshakes: 1);
+        var provider = new TlsSecureSessionProvider(new HandshakeLimits { MaxConcurrentHandshakes = 1 });
         var (c1, s1) = await Loopback.CreatePairAsync();
         var (c2, s2) = await Loopback.CreatePairAsync();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);

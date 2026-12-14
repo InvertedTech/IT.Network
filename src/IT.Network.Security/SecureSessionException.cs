@@ -26,6 +26,12 @@ public enum SecureSessionError
 
     /// <summary>The session failed after the handshake (for example a record failed authentication).</summary>
     SessionFailed,
+
+    /// <summary>An inbound handshake was refused by a rate limit before any protocol processing.</summary>
+    RateLimited,
+
+    /// <summary>An inbound handshake was refused because the remote endpoint is temporarily blocked after repeated failures.</summary>
+    EndpointBlocked,
 }
 
 /// <summary>A secure session failure. Messages contain no secrets.</summary>

@@ -357,7 +357,8 @@
           "Avalonia.Themes.Fluent": "[12.2.1, )",
           "IT.HyperDHT": "[0.0.0-dev, )",
           "IT.Identity": "[0.0.0-dev, )",
-          "IT.Network": "[0.0.0-dev, )"
+          "IT.Network": "[0.0.0-dev, )",
+          "IT.Network.Security": "[0.0.0-dev, )"
         }
       },
       "Avalonia": {

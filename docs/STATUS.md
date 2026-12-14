@@ -5,7 +5,7 @@
 | 1 Native foundation | **Gate passed** (linux-x64, win-x64; CI run 49078640539) | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
 | 2 Raw HyperDHT transport | **Gate passed** (owner acceptance 2026-12-14) | See Phase 2 gate assessment below |
 | 3 Cryptography and identity | **Gate passed** (2026-12-15; increments 1–7 including BIP-39 recovery; linux-x64 AOT verified) | See Phase 3 gate assessment below |
-| 4 Secure sessions | **In progress**: protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey. Increment 1 (session API and BC provider) is implemented; interop, rate limits, rekey, delegation exchange and harness are pending | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
+| 4 Secure sessions | **In progress**: protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey. Increments 1–2 implemented (BC provider, KeyUpdate rekey, admission limits, OpenSSL interop, BC review, harness). **Gate blocked** on owner decisions: tier-2 rekey mechanism and delegation exchange | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
 | 5–8 | Pending | None |
 
 ## Open gates
@@ -956,3 +956,94 @@ Implements decisions 1–3 above. Started on the owner instruction "proceed with
 - Harness display of session parameters and trust.
 - macOS NativeAOT (Windows and linux-arm64 NativeAOT passed in CI).
 - A focused review of the BC TLS PQC paths (owner decision 2).
+
+### Increment 2: rekey, admission limits, OpenSSL interop, BC review, harness (2026-12-15)
+Started on the owner instruction "finish all of phase 4 if you can, unless you need my input" (autopilot).
+
+**Added:**
+- **Symmetric rekey (tier 1)** with TLS 1.3 KeyUpdate:
+  - `RekeyingClientProtocol` / `RekeyingServerProtocol` override BC's protected `Send13KeyUpdate`/`Receive13KeyUpdate` (2.7.0 source) to count updates and request one on demand.
+  - Each side rekeys its own sending keys with `update_requested`, before a write, when the bytes sent under the current keys would exceed `SecureSessionOptions.SymmetricRekeyBytes` (default 1 GiB, 64 KiB–16 GiB) or `SymmetricRekeyInterval` (default 15 min) has elapsed with data sent. Idle sessions do not rekey.
+  - `SecureSession.UpdateKeysAsync`, `KeyUpdatesSent` and `KeyUpdatesReceived`.
+  - All KeyUpdate sends (ours, BC's automatic one at 2^20 records, and responses) run under the session write lock, because BC's `Send13KeyUpdate` does not take the record lock.
+- **Handshake admission limits** (`HandshakeLimits`, passed to `new TlsSecureSessionProvider(limits, timeProvider)`). Defaults:
+
+  | Limit | Default |
+  |---|---|
+  | `MaxConcurrentHandshakes` (both directions) | 64 |
+  | `MaxInboundHandshakesPerSecond` (token bucket, burst = rate) | 50 |
+  | `MaxEndpointHandshakesPerMinute` | 30 |
+  | `EndpointFailuresBeforeBlock` (consecutive) | 5 |
+  | `EndpointBlockDuration` | 5 min |
+  | `MaxTrackedEndpoints` (fails closed when full) | 10,000 |
+
+  - Rate limits and blocking apply to inbound handshakes only, keyed by `SecureSessionOptions.RemoteEndpoint` (an unauthenticated, caller-chosen key; documented to exclude the port). Refusals are `RateLimited` or `EndpointBlocked`, made before any handshake work.
+  - Failures counted: handshake failure, identity mismatch, trust rejection, timeout, limit exceeded. Not counted: caller cancellation. A success resets the count.
+- **External PSKs explicitly disabled** on both sides (`GetExternalPsks`/`GetExternalPsk` return null), in addition to no session resumption.
+- **OpenSSL interop tests** (`OpenSslInteropTests`, 7 cases). Opt-in: `ITNET_OPENSSL` (default `openssl` on PATH, must be 3.5+). They skip when unavailable unless `ITNET_REQUIRE_OPENSSL=1`. Cases:
+  - our initiator → `openssl s_server` (only `SecP384r1MLKEM1024` + `mldsa87`, client certificate requested), with KeyUpdate in both directions;
+  - `openssl s_client` → our responder, with an s_client `K` KeyUpdate. The `-msg` trace confirms the group, `mldsa87`, ALPN `itnet/1`, and **no NewSessionTicket** (so no resumption or 0-RTT);
+  - our responder rejects s_client offering only `X25519MLKEM768`, only classical `X25519:secp384r1`, or `-tls1_2`;
+  - our initiator rejects an s_server without the hybrid group, and an s_server whose ML-DSA-87 key is not the expected peer ID.
+  - The OpenSSL key's peer ID is derived from its SubjectPublicKeyInfo, so the pinning is real.
+- **BC TLS PQC path review:** `docs/evidence/phase4-bc-tls-review.md`. It records protocol versions and codepoints, the BC 2.7.0 commit, findings and mitigations, and leakage notes.
+- **Harness:**
+  - A "Post-quantum secure session" option for Listen and Connect runs `TlsSecureSessionProvider` over real HyperDHT streams, using a copy of the harness ML-DSA-87 identity. Connect requires the expected remote peer ID.
+  - A secure listener never exposes raw streams: a raw client is refused and logged.
+  - Each connection is labeled `[PQC]` or `[RAW CLASSICAL]`. The selected connection shows the live protocol, group, signature scheme, cipher suite, ALPN, provider, peer ID, trust level and reason, delegation (none), and key update counts.
+  - "Rekey selected" sends a KeyUpdate. Key update changes are logged as rekey events.
+  - The panel states what is unavailable: tier-2 rekey, delegation exchange, migration, discovery, swarms, multiplexing, relay.
+- AotSmoke secure-session check now includes a KeyUpdate.
+
+**Design decisions (autopilot assumptions; the owner may revise):**
+1. The `HandshakeLimits` defaults above, and rate limits on inbound handshakes only. The concurrency limit applies to both directions.
+2. The per-endpoint key is supplied by the caller (Security does not know the transport). The harness uses the remote IP address without the port.
+3. Symmetric rekey thresholds are the docs/03 proposals (15 min / 1 GiB). They sit far below the RFC 8446 AES-256-GCM limit (2^24.5 full records ≈ 400 GiB), and below BC's automatic 2^20-record update.
+
+**Tests:**
+- `RekeyAndAdmissionTests` (9 tests):
+  - the byte threshold gives 15 updates for 1 MiB at 64 KiB, applied by the peer;
+  - the interval rekeys only when data was sent;
+  - manual updates in both directions, and after dispose;
+  - options validation;
+  - the global inbound rate limit (outbound is not limited);
+  - the per-endpoint 1-minute window;
+  - consecutive-failure blocking: a success resets the count, and the block expires;
+  - trust rejection counts as a failure, caller cancellation does not;
+  - bounded tracking fails closed until entries expire.
+
+  These use a manual `TimeProvider`.
+- `OpenSslInteropTests` (7, above).
+- Harness `SecureListenerOnlyAdmitsAuthenticatedPostQuantumSessions` (real local HyperDHT nodes; native required):
+  - a wrong expected peer ID gives `PeerIdentityMismatch`;
+  - a raw client is refused by the secure listener and never becomes a connection;
+  - a secure session authenticates both peer IDs, shows `SecP384r1MLKEM1024`/`mldsa87`, and carries data after a KeyUpdate that the peer received;
+  - rekeying a raw connection is refused.
+
+| Check | Result |
+|---|---|
+| `dotnet build IT.Network.slnx -c Release` (Windows, SDK 10.0.405) | 0 warnings, 0 errors |
+| `dotnet test --solution IT.Network.slnx -c Release --no-build` (Windows) | 229 total, 182 passed, 47 skipped, 0 failed. Skips: 40 native unavailable locally (39 previous + the new harness test) and 7 OpenSSL interop (no OpenSSL 3.5 on this Windows host) |
+| WSL Ubuntu 26.04, OpenSSL 3.5.5, `ITNET_REQUIRE_OPENSSL=1`, per project | Identity 73/73, Security 38/38 (OpenSSL interop executed, not skipped), Architecture 4/4 passed |
+| WSL harness tests with native `linux-x64` and `ITNET_REQUIRE_NATIVE=1`, 3 runs after the review fixes | 15/15 passed each run |
+| WSL linux-x64 NativeAOT `AotSmoke` | All checks passed, including "Secure session: TLS 1.3 SecP384r1MLKEM1024 + mutual ML-DSA-87 + KeyUpdate over loopback TCP"; exit 0 |
+| Code review (agent) | Core rekey and admission code: no issues; evidence-doc claims checked against BC 2.7.0. Two harness issues, both fixed. (1) The harness keyed limits on IP **and port**, so a remote node could vary its source port to evade per-endpoint limits. It now uses the IP address only, and the `RemoteEndpoint` docs say so. (2) Stopping a secure listener did not cancel in-flight handshakes. They could use the disposed identity copy (counted as the peer's failure), or add a connection after "Stopped listening". The listener now has its own cancellation, cancels and awaits pending handshakes before disposing the identity, and disposes sessions that complete after cancellation |
+
+**Failures during development** (fixed):
+- The interop tests initially had no per-test timeout and hung. `s_client` drops the rest of a stdin chunk after a `K` command, so the next line was lost. The test now waits for `KEYUPDATE` before sending more data, and a 60 s per-test timeout was added.
+- A harness assertion expected "ML-DSA-87", but the reported scheme name is `mldsa87`.
+- A missing `using IT.Cryptography`.
+
+### Phase 4 gate assessment (2026-12-15)
+| Gate requirement | Status | Evidence |
+|---|---|---|
+| Review evidence and protocol versions documented | Met | `docs/evidence/phase4-protocol-selection.md`, `docs/evidence/phase4-bc-tls-review.md` (source review of the pinned dependency; not an independent third-party audit) |
+| Mutual PQC identity authentication | Met | Mutual `mldsa87` with certificate key pinned to peer ID; in-process tests, OpenSSL interop in both directions, harness over HyperDHT, NativeAOT |
+| Hybrid establishment | Met | `SecP384r1MLKEM1024` only; verified via OpenSSL `Negotiated TLS1.3 group` and the provider's post-handshake re-check |
+| Wrong identity, replay, downgrade, malformed handshake, limits tests | Met | Increment 1 tests, plus OpenSSL wrong-identity and downgrade cases, admission, rate and blocking tests |
+| Raw legacy cannot enter secure APIs | Met | Plaintext and non-TLS peers are rejected; a raw HyperDHT client is refused by the secure listener; `SecureSession` is only created by a completed handshake; Security has no HyperDHT dependency (architecture tests) |
+| Work item "rekey": two-tier (owner decision 3) | **Partial; owner decision needed** | Tier 1 (KeyUpdate) done. Tier 2 (a periodic fresh full hybrid handshake under one uninterrupted logical stream) is **not implemented**. TLS 1.3 has no renegotiation, so it needs a session-layer splice or framing mechanism. That overlaps with migration and resumption (docs/04: Network owns migration). This is an architectural choice |
+| Delegation exchange inside sessions | **Owner decision needed** | `AuthenticatedPeer.Delegation` is always null; trust is evaluated on the device key |
+| Platforms | Partial | Windows, Linux x64, NativeAOT win-x64, linux-x64, linux-arm64 (CI). macOS: **not executed** (runner queue) |
+
+**Gate: not passed yet.** Phase 4 is blocked on the owner's tier-2 rekey decision (and the delegation decision). No tier-2 behavior is simulated.

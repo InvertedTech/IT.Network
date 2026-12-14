@@ -18,6 +18,13 @@ internal sealed class TlsSecureSession : SecureSession
     private readonly TlsProtocol _protocol;
     private readonly Stream _transport;
     private readonly int _maxControlBytes;
+    private readonly IRekeyingProtocol _rekeying;
+    private readonly TimeProvider _time;
+    private readonly TimeSpan _rekeyInterval;
+    private readonly long _rekeyBytes;
+    private long _bytesSinceRekey;
+    private long _lastRekeyTimestamp;
+    private long _observedKeyUpdatesSent;
     private readonly Lock _sync = new();
     private readonly SemaphoreSlim _readGate = new(1, 1);
     private readonly SemaphoreSlim _writeGate = new(1, 1);
@@ -26,12 +33,67 @@ internal sealed class TlsSecureSession : SecureSession
     private SecureSessionException? _failure;
     private int _disposed;
 
-    public TlsSecureSession(TlsProtocol protocol, Stream transport, AuthenticatedPeer peer, PeerTrustResult trust, bool isInitiator, SecureSessionOptions options)
+    public TlsSecureSession(TlsProtocol protocol, Stream transport, AuthenticatedPeer peer, PeerTrustResult trust, bool isInitiator, SecureSessionOptions options, TimeProvider time)
         : base(peer, trust, TlsSuite.Parameters, isInitiator)
     {
         _protocol = protocol;
+        _rekeying = (IRekeyingProtocol)protocol;
         _transport = transport;
         _maxControlBytes = options.MaxControlBytes;
+        _time = time;
+        _rekeyInterval = options.SymmetricRekeyInterval;
+        _rekeyBytes = options.SymmetricRekeyBytes;
+        _lastRekeyTimestamp = time.GetTimestamp();
+        _observedKeyUpdatesSent = _rekeying.KeyUpdatesSent;
+    }
+
+    public override long KeyUpdatesSent
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _rekeying.KeyUpdatesSent;
+            }
+        }
+    }
+
+    public override long KeyUpdatesReceived
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _rekeying.KeyUpdatesReceived;
+            }
+        }
+    }
+
+    public override async ValueTask UpdateKeysAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            lock (_sync)
+            {
+                ThrowIfFailed();
+                try
+                {
+                    RequestKeyUpdateLocked();
+                }
+                catch (IOException ex) when (ex is not SecureSessionException)
+                {
+                    throw Fail(new SecureSessionException(SecureSessionError.SessionFailed, "The key update failed.", ex));
+                }
+            }
+
+            await WriteOutputLockedAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
     }
 
     public override bool CanRead => Volatile.Read(ref _disposed) == 0;
@@ -136,6 +198,7 @@ internal sealed class TlsSecureSession : SecureSession
                     ThrowIfFailed();
                     try
                     {
+                        RekeyIfDueLocked(chunk.Length);
                         _protocol.WriteApplicationData(chunk.Span);
                     }
                     catch (IOException ex) when (ex is not SecureSessionException)
@@ -284,6 +347,42 @@ internal sealed class TlsSecureSession : SecureSession
 
             throw;
         }
+    }
+
+    // Caller holds _sync. Rekeys before sending a chunk that would exceed the byte threshold, or once the interval has
+    // passed with data sent under the current keys. Updates sent by BouncyCastle itself also restart the thresholds.
+    private void RekeyIfDueLocked(int nextChunk)
+    {
+        if (_rekeying.KeyUpdatesSent != _observedKeyUpdatesSent)
+        {
+            RestartRekeyThresholdsLocked();
+        }
+
+        if (_bytesSinceRekey + nextChunk > _rekeyBytes ||
+            (_bytesSinceRekey > 0 && _time.GetElapsedTime(_lastRekeyTimestamp) >= _rekeyInterval))
+        {
+            RequestKeyUpdateLocked();
+        }
+
+        _bytesSinceRekey += nextChunk;
+    }
+
+    private void RequestKeyUpdateLocked()
+    {
+        if (_protocol.IsClosed)
+        {
+            throw new SecureSessionException(SecureSessionError.SessionFailed, "The session is closed.");
+        }
+
+        _rekeying.RequestKeyUpdate();
+        RestartRekeyThresholdsLocked();
+    }
+
+    private void RestartRekeyThresholdsLocked()
+    {
+        _bytesSinceRekey = 0;
+        _lastRekeyTimestamp = _time.GetTimestamp();
+        _observedKeyUpdatesSent = _rekeying.KeyUpdatesSent;
     }
 
     private SecureSessionException Fail(SecureSessionException failure)

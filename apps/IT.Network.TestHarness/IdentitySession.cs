@@ -28,6 +28,27 @@ internal sealed class IdentitySession : IDisposable
 
     public void Generate() => Replace(IdentityKey.Generate(_crypto));
 
+    /// <summary>
+    /// Returns an independent copy of the identity key, owned by the caller, so a secure listener or session keeps a
+    /// valid key even if this identity is later replaced or disposed.
+    /// </summary>
+    public IdentityKey CopyKey()
+    {
+        lock (_gate)
+        {
+            var key = _key ?? throw new InvalidOperationException("Generate or load a post-quantum identity first.");
+            var seed = key.ExportSeed();
+            try
+            {
+                return IdentityKey.FromSeed(key.PublicKey.Suite, seed, _crypto);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(seed);
+            }
+        }
+    }
+
     public async Task SaveAsync(string path, string passphrase, CancellationToken cancellationToken)
     {
         var key = _key ?? throw new InvalidOperationException("Generate or load an identity first.");

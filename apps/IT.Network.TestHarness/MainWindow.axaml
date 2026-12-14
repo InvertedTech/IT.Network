@@ -60,15 +60,19 @@
 
         <Border BorderBrush="Gray" BorderThickness="1" Padding="10" CornerRadius="4">
           <StackPanel Spacing="6">
-            <TextBlock Text="Peers (raw byte streams: read chunks are not message boundaries)" FontWeight="SemiBold" />
+            <TextBlock Text="Peers (byte streams: read chunks are not message boundaries)" FontWeight="SemiBold" />
+            <CheckBox x:Name="SecureBox" Content="Post-quantum secure session for Listen and Connect (uses the ML-DSA-87 identity below; no classical fallback)" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBox x:Name="RemoteIdBox" PlaceholderText="Remote public ID (hex)" Width="560" />
               <Button x:Name="ConnectButton" Content="Connect" Click="OnConnectClicked" IsEnabled="False" />
             </StackPanel>
-            <ListBox x:Name="ConnectionsList" Height="110" />
+            <TextBox x:Name="ExpectedPeerIdBox" PlaceholderText="Expected remote peer ID (required for a secure connect)" />
+            <ListBox x:Name="ConnectionsList" Height="110" SelectionChanged="OnConnectionSelected" />
+            <TextBlock x:Name="SelectedSecurityText" TextWrapping="Wrap" Text="Security: no connection selected" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBox x:Name="MessageBox" PlaceholderText="Message (UTF-8)" Width="560" />
+              <TextBox x:Name="MessageBox" PlaceholderText="Message (UTF-8)" Width="480" />
               <Button x:Name="SendButton" Content="Send to selected" Click="OnSendClicked" />
+              <Button x:Name="RekeyButton" Content="Rekey selected" Click="OnRekeyClicked" />
               <Button x:Name="DisconnectButton" Content="Disconnect selected" Click="OnDisconnectClicked" />
             </StackPanel>
           </StackPanel>
@@ -87,15 +91,16 @@
             </StackPanel>
             <TextBox x:Name="PeerIdBox" IsReadOnly="True" PlaceholderText="Peer ID (none)" />
             <TextBlock TextWrapping="Wrap" Foreground="Gray"
-                       Text="Not yet used by connections: the transport above stays classical until secure sessions (Phase 4)." />
+                       Text="Used by post-quantum secure sessions when the secure option above is checked; raw connections stay classical." />
           </StackPanel>
         </Border>
 
-        <Border BorderBrush="Gray" BorderThickness="1" Padding="10" CornerRadius="4">
+        <Border BorderBrush="SteelBlue" BorderThickness="1" Padding="10" CornerRadius="4">
           <StackPanel Spacing="6">
             <TextBlock Text="Post-quantum secure sessions" FontWeight="SemiBold" />
-            <TextBlock TextWrapping="Wrap"
-                       Text="Unavailable: secure sessions, trust status, discovery, swarms, multiplexing and relay are not implemented (Phases 4–7)." />
+            <TextBlock x:Name="SecureProviderText" TextWrapping="Wrap" />
+            <TextBlock TextWrapping="Wrap" Foreground="Gray"
+                       Text="Trust: open policy (any authenticated peer; the initiator pins the expected peer ID). Symmetric rekey: TLS 1.3 KeyUpdate every 15 min or 1 GiB, or on demand. Periodic fresh hybrid handshakes, delegation exchange, migration, discovery, swarms, multiplexing and relay: unavailable (not implemented)." />
           </StackPanel>
         </Border>
       </StackPanel>

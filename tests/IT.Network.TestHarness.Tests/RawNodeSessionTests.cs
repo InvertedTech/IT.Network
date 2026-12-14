@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 
 using IT.HyperDHT.Native;
+using IT.Network.Security;
 
 namespace IT.Network.TestHarness.Tests;
 
@@ -70,6 +71,65 @@ public sealed class RawNodeSessionTests
         Assert.Contains(logs, line => line.Contains("Local bootstrapper listening on 127.0.0.1", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task SecureListenerOnlyAdmitsAuthenticatedPostQuantumSessions()
+    {
+        RequireNativeOrSkip();
+        var logs = new ConcurrentQueue<string>();
+        var port = FreeLoopbackPort();
+        using var serverIdentity = new IdentitySession();
+        using var clientIdentity = new IdentitySession();
+        serverIdentity.Generate();
+        clientIdentity.Generate();
+
+        await using var server = new RawNodeSession();
+        await using var client = new RawNodeSession();
+        server.Log += logs.Enqueue;
+        client.Log += logs.Enqueue;
+        server.GenerateKey();
+        await server.StartAsync(HarnessNetwork.Local, string.Empty, (ushort)port, Ct).WaitAsync(Timeout, Ct);
+        await server.ListenAsync(serverIdentity.CopyKey(), Ct).WaitAsync(Timeout, Ct);
+        Assert.True(server.IsSecureListening);
+        await client.StartAsync(HarnessNetwork.Private, $"127.0.0.1:{port}", 0, Ct).WaitAsync(Timeout, Ct);
+
+        var wrongPeer = await Assert.ThrowsAsync<SecureSessionException>(() =>
+            client.ConnectSecureAsync(server.PublicId!, clientIdentity.PeerId!.ToString(), clientIdentity.CopyKey(), Ct).WaitAsync(Timeout, Ct));
+        Assert.Equal(SecureSessionError.PeerIdentityMismatch, wrongPeer.Error);
+
+        // A raw classical client reaches the HyperDHT layer but never becomes a connection of the secure listener.
+        var raw = await client.ConnectAsync(server.PublicId!, Ct).WaitAsync(Timeout, Ct);
+        Assert.False(raw.IsSecure);
+        Assert.StartsWith("RAW CLASSICAL", raw.Security, StringComparison.Ordinal);
+        await RawNodeSession.SendAsync(raw, "plaintext hello", Ct).WaitAsync(Timeout, Ct);
+        await WaitForAsync(() => logs.FirstOrDefault(l => l.Contains("secure handshake failed", StringComparison.Ordinal)));
+        await WaitForAsync(() => client.Connections.Count == 0 ? client : null);
+        Assert.Empty(server.Connections);
+
+        var outgoing = await client.ConnectSecureAsync(server.PublicId!, serverIdentity.PeerId!.ToString(), clientIdentity.CopyKey(), Ct).WaitAsync(Timeout, Ct);
+        var incoming = await WaitForAsync(() => server.Connections.SingleOrDefault());
+        Assert.True(outgoing.IsSecure);
+        Assert.True(incoming.IsSecure);
+        Assert.Equal(serverIdentity.PeerId, outgoing.SecurePeerId);
+        Assert.Equal(clientIdentity.PeerId, incoming.SecurePeerId);
+        Assert.Contains("SecP384r1MLKEM1024", outgoing.Security, StringComparison.Ordinal);
+        Assert.Contains("mldsa87", outgoing.Security, StringComparison.Ordinal);
+        Assert.StartsWith("[PQC]", outgoing.ToString(), StringComparison.Ordinal);
+
+        var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        incoming.Received += text => received.TrySetResult(text);
+        await outgoing.UpdateKeysAsync(Ct).WaitAsync(Timeout, Ct);
+        await RawNodeSession.SendAsync(outgoing, "post-quantum hello", Ct).WaitAsync(Timeout, Ct);
+        Assert.Equal("post-quantum hello", await received.Task.WaitAsync(Timeout, Ct));
+        Assert.True(outgoing.KeyUpdatesSent >= 1);
+        Assert.True(incoming.KeyUpdatesReceived >= 1);
+        Assert.Contains(logs, l => l.Contains("rekey: symmetric key updates", StringComparison.Ordinal));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => raw.UpdateKeysAsync(Ct));
+
+        await outgoing.DisposeAsync();
+        await WaitForAsync(() => server.Connections.Count == 0 ? server : null);
+        await client.StopAsync().WaitAsync(Timeout, Ct);
+        await server.StopAsync().WaitAsync(Timeout, Ct);
+    }
     [Fact]
     public async Task InvalidInputFailsWithoutStartingAnything()
     {

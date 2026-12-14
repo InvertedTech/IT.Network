@@ -9,6 +9,7 @@ using IT.Cryptography;
 using IT.HyperDHT;
 using IT.HyperDHT.Native;
 using IT.Identity;
+using IT.Network.Security;
 
 namespace IT.Network.TestHarness;
 
@@ -30,6 +31,7 @@ internal sealed partial class MainWindow : Window
         _stateTimer.Tick += async (_, _) => await RefreshStateAsync();
         ShowNativeStatus();
         ProvidersText.Text = "Crypto providers: " + string.Join(" | ", _identity.DescribeProviders());
+        SecureProviderText.Text = $"Provider: {_session.SecureProviderName} (TLS 1.3, SecP384r1MLKEM1024 hybrid key exchange, mutual ML-DSA-87 authentication)";
         RefreshControls();
         Closing += OnClosing;
         Closed += (_, _) => _identity.Dispose();
@@ -101,7 +103,8 @@ internal sealed partial class MainWindow : Window
         return Task.CompletedTask;
     });
 
-    private async void OnListenClicked(object? sender, RoutedEventArgs e) => await RunAsync("Listening", _session.ListenAsync);
+    private async void OnListenClicked(object? sender, RoutedEventArgs e) => await RunAsync("Listening", async ct =>
+        await _session.ListenAsync(SecureBox.IsChecked == true ? _identity.CopyKey() : null, ct));
 
     private async void OnGenerateIdentityClicked(object? sender, RoutedEventArgs e) => await RunAsync("Generating identity", async ct =>
     {
@@ -125,7 +128,28 @@ internal sealed partial class MainWindow : Window
     private async void OnUnlistenClicked(object? sender, RoutedEventArgs e) => await RunAsync("Stopping listener", _ => _session.StopListeningAsync());
 
     private async void OnConnectClicked(object? sender, RoutedEventArgs e) => await RunAsync("Connecting", async ct =>
-        await _session.ConnectAsync(RemoteIdBox.Text ?? string.Empty, ct));
+    {
+        if (SecureBox.IsChecked == true)
+        {
+            await _session.ConnectSecureAsync(RemoteIdBox.Text ?? string.Empty, ExpectedPeerIdBox.Text ?? string.Empty, _identity.CopyKey(), ct);
+        }
+        else
+        {
+            await _session.ConnectAsync(RemoteIdBox.Text ?? string.Empty, ct);
+        }
+    });
+
+    private async void OnRekeyClicked(object? sender, RoutedEventArgs e) => await RunAsync("Rekeying", async ct =>
+    {
+        await SelectedConnection().UpdateKeysAsync(ct);
+        RefreshConnections();
+    });
+
+    private void OnConnectionSelected(object? sender, SelectionChangedEventArgs e) => ShowSelectedSecurity();
+
+    private void ShowSelectedSecurity() => SelectedSecurityText.Text = ConnectionsList.SelectedItem is PeerConnection connection
+        ? "Security: " + connection.Security
+        : "Security: no connection selected";
 
     private async void OnSendClicked(object? sender, RoutedEventArgs e) => await RunAsync("Sending", async ct =>
     {
@@ -168,9 +192,9 @@ internal sealed partial class MainWindow : Window
         catch (Exception ex) when (ex is HyperDhtException or InvalidOperationException or FormatException or ArgumentException
                                        or IOException or HyperDhtNativeUnavailableException or OperationCanceledException
                                        or KeyFileException or CryptoAlgorithmUnavailableException or CryptographicException
-                                       or UnauthorizedAccessException)
+                                       or UnauthorizedAccessException or SecureSessionException)
         {
-            AppendLog($"{description} failed: {ex.Message}");
+            AppendLog(ex is SecureSessionException secure ? $"{description} failed: {secure.Error}: {secure.Message}" : $"{description} failed: {ex.Message}");
         }
         finally
         {
@@ -216,6 +240,7 @@ internal sealed partial class MainWindow : Window
         GenerateButton.IsEnabled = _nativeLoaded && !_session.IsListening;
         ImportButton.IsEnabled = _nativeLoaded && !_session.IsListening;
         ListenButton.IsEnabled = running && !_session.IsListening && _session.PublicId is not null;
+        SecureBox.IsEnabled = !_session.IsListening;
         UnlistenButton.IsEnabled = _session.IsListening;
         ConnectButton.IsEnabled = running;
         PublicIdBox.Text = _session.PublicId ?? string.Empty;
@@ -231,6 +256,7 @@ internal sealed partial class MainWindow : Window
         var items = _session.Connections;
         ConnectionsList.ItemsSource = items.Select(c => c).ToList();
         ConnectionsList.SelectedItem = items.FirstOrDefault(c => c.RemoteId == selected) ?? items.FirstOrDefault();
+        ShowSelectedSecurity();
     }
 
     private void AppendLog(string line)

@@ -52,6 +52,18 @@ public abstract class SecureSession : Stream
     /// <summary>True if this side initiated the session.</summary>
     public bool IsInitiator { get; }
 
+    /// <summary>Symmetric key updates sent by this side, including automatic ones and responses to peer requests.</summary>
+    public abstract long KeyUpdatesSent { get; }
+
+    /// <summary>Symmetric key updates received from the peer.</summary>
+    public abstract long KeyUpdatesReceived { get; }
+
+    /// <summary>
+    /// Rotates the symmetric traffic keys now and asks the peer to rotate its sending keys too. This is not a fresh
+    /// hybrid key establishment. Sessions also rekey automatically according to <see cref="SecureSessionOptions"/>.
+    /// </summary>
+    public abstract ValueTask UpdateKeysAsync(CancellationToken cancellationToken = default);
+
     /// <inheritdoc />
     public sealed override bool CanSeek => false;
 
