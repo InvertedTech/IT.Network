@@ -1,6 +1,6 @@
 # Phase 4 protocol selection evidence (2026-12-14)
 
-Status: **evidence for an owner decision. No protocol is selected yet.** `docs/03-security.md` requires an established, reviewed implementation; we must not build a handshake from primitives.
+Status: **owner decisions recorded 2026-12-14: P-384 hybrid (`SecP384r1MLKEM1024`), BouncyCastle C# TLS 1.3, two-tier rekey.** `docs/03-security.md` requires an established, reviewed implementation; we must not build a handshake from primitives.
 
 ## Requirements under test
 - Mutual ML-DSA-87 authentication.

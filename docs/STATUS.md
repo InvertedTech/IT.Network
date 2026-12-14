@@ -5,7 +5,7 @@
 | 1 Native foundation | **Gate passed** (linux-x64, win-x64; CI run 49078640539) | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
 | 2 Raw HyperDHT transport | **Gate passed** (owner acceptance 2026-12-14) | See Phase 2 gate assessment below |
 | 3 Cryptography and identity | **Gate passed** (2026-12-15; increments 1–7 including BIP-39 recovery; linux-x64 AOT verified) | See Phase 3 gate assessment below |
-| 4 Secure sessions | **In progress**: protocol selection evidence gathered; **blocked on owner decisions** (hybrid classical half, implementation, rekey model) | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
+| 4 Secure sessions | **In progress**: protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
 | 5–8 | Pending | None |
 
 ## Open gates
@@ -859,3 +859,14 @@ On Windows: `dotnet run -c Release` in `sslstreamprobe` and in `bcprobe`.
 3. KeyUpdate plus periodic new full handshakes, with resumption disabled.
 
 No implementation starts until the owner decides.
+
+**Owner decisions (2026-12-14):** these supersede the provisional recommendations above.
+1. Hybrid key exchange: **P-384**, using `SecP384r1MLKEM1024` (RFC 10024), instead of the proposed X25519.
+2. Implementation: **A, BouncyCastle C# TLS 1.3** (2.7.0). `ISecureSessionProvider` stays pluggable. OpenSSL is the interoperability test oracle, and our own focused review of the BC TLS PQC paths is required.
+3. Rekey: **two-tier**.
+   - TLS 1.3 KeyUpdate for symmetric rekeying.
+   - Periodic new full handshakes, with resumption disabled, for fresh hybrid establishment.
+   - The session layer keeps one uninterrupted logical stream across handshakes.
+   - Thresholds remain proposals until validated against protocol limits.
+
+**Next:** design the secure-session increment plan and peer binding. The certificate key must match the peer ID fingerprint. Then implement in reviewable increments.
