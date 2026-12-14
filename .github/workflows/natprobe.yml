@@ -66,10 +66,16 @@ jobs:
         shell: pwsh
         run: native/build-windows.ps1 -WorkDir "$env:RUNNER_TEMP/native-work"
 
+      # The solution restore stays locked (every pinned package is verified against packages.lock.json). The RID
+      # publish then adds only the SDK's runtime packs, which the RID-less lock files do not list, so that step alone
+      # restores unlocked.
+      - name: Restore (locked)
+        run: dotnet restore IT.Network.slnx --locked-mode
+
       - name: Publish self-contained
         shell: bash
         run: |
-          dotnet publish apps/IT.Network.NatProbe -c Release -r "${{ matrix.rid }}" --self-contained -o "$RUNNER_TEMP/natprobe"
+          dotnet publish apps/IT.Network.NatProbe -c Release -r "${{ matrix.rid }}" --self-contained -p:RestoreLockedMode=false -o "$RUNNER_TEMP/natprobe"
           ls -l "$RUNNER_TEMP/natprobe"
 
       - name: Check bundle (native assets present, usage exits 64)
