@@ -535,6 +535,7 @@ SHA-512( "IT.Network identity fingerprint v1" || 0x00 || u8 len(suiteId) || suit
 | `dotnet test --project tests/IT.Identity.Tests -c Release` | Windows | 41 passed, 0 failed, 0 skipped |
 | same | WSL Ubuntu 26.04 | 41 passed, 0 failed, 0 skipped (includes the 0600 check) |
 | `dotnet test --solution IT.Network.slnx -c Release --no-build` | Windows | 154 total, 115 passed, 0 failed, 39 skipped (native tests needing the native build) |
+| CI run 49216327936 (`c0e6c11`) | ubuntu-24.04 x64/arm64, macos-15, windows-2025, native linux-x64/win-x64 | **Passed** (all 6 jobs). CI run 49215338919 (`c11c7b6`, increment 2) also passed all 6 jobs |
 
 **To freeze before release (owner review):**
 - The layout.
