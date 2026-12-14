@@ -938,6 +938,7 @@ Implements decisions 1–3 above. Started on the owner instruction "proceed with
 | WSL Ubuntu 26.04, OpenSSL 3.5 (`dotnet test` per project) | Identity 73/73, Security 22/22, Architecture 4/4 passed (after the review fixes) |
 | WSL linux-x64 NativeAOT `AotSmoke` (locked restore, runtime 10.0.16) | No trim or AOT warnings. All checks passed, including "Secure session: TLS 1.3 SecP384r1MLKEM1024 + mutual ML-DSA-87 over loopback TCP"; exit 0 |
 | Code review (agent) | Two issues found and fixed. (1) A peer rejected after the handshake received `close_notify`. Because the TLS 1.3 initiator completes first, it saw a clean end of stream instead of an error. Now no `close_notify` is sent on abort, so the peer sees `Truncated`. A mutation run (restoring `close_notify`) confirmed that the strengthened test fails. (2) The `MaxControlBytes` minimum of 16 KiB was below one full record (16406 bytes) plus a read buffer, so legitimate data could raise `LimitExceeded`. The minimum is now 64 KiB, with a test |
+| CI run 49383041946 (commit c811528) | All 8 non-macOS jobs passed: managed ubuntu-24.04, ubuntu-24.04-arm, windows-2025; native linux-x64, win-x64; AOT smoke linux-x64, linux-arm64, win-x64 (the secure-session check now also runs as win-x64 and linux-arm64 NativeAOT). macOS-15 managed and osx-arm64 AOT were queued: **not executed**, non-blocking |
 
 **Failures during development** (fixed):
 - The test BC client lacked the AES-256 suite ("No selectable cipher suite").
@@ -953,5 +954,5 @@ Implements decisions 1–3 above. Started on the owner instruction "proceed with
   - a periodic new full handshake under one logical stream. The mechanism needs an owner decision.
 - Delegation exchange (owner decision).
 - Harness display of session parameters and trust.
-- Windows and macOS NativeAOT.
+- macOS NativeAOT (Windows and linux-arm64 NativeAOT passed in CI).
 - A focused review of the BC TLS PQC paths (owner decision 2).
