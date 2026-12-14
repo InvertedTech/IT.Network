@@ -850,3 +850,12 @@ On Windows: `dotnet run -c Release` in `sslstreamprobe` and in `bcprobe`.
    - B: bundled OpenSSL 3.5 through our own interop.
    - Or stop Phase 4.
 3. Rekey model: KeyUpdate plus periodic new full handshakes, with resumption disabled.
+
+**CI:** run 49361948193 (commit b20dd22) passed all 8 non-macOS jobs. The macOS jobs were queued (non-blocking). The probes are not built by CI.
+
+**Recommendations (provisional, not approved; the owner was unavailable when asked):**
+1. P-384 (`SecP384r1MLKEM1024`).
+2. Option A, BouncyCastle C# TLS 1.3. Keep `ISecureSessionProvider` pluggable, use OpenSSL as the interoperability test oracle, and add our own focused review of the BC TLS PQC paths.
+3. KeyUpdate plus periodic new full handshakes, with resumption disabled.
+
+No implementation starts until the owner decides.
