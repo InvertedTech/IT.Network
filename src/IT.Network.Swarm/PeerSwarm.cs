@@ -129,7 +129,7 @@ public sealed partial class PeerSwarm : IAsyncDisposable
     /// Joins <paramref name="topic"/>, runs one refresh round (announce and/or lookup) and then refreshes every
     /// <see cref="SwarmOptions.RefreshInterval"/> in the background. If the first round fails, the exception propagates but
     /// the topic stays joined and is retried; call <see cref="LeaveAsync"/> to stop. Joining a joined topic updates its
-    /// mode and refreshes.
+    /// mode (withdrawing the announcement if <see cref="SwarmJoinMode.Server"/> is dropped) and refreshes.
     /// </summary>
     public async Task JoinAsync(DiscoveryTopic topic, SwarmJoinMode mode = SwarmJoinMode.Both, CancellationToken cancellationToken = default)
     {
@@ -145,12 +145,19 @@ public sealed partial class PeerSwarm : IAsyncDisposable
         }
 
         TopicState state;
+        var withdraw = false;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_topics.TryGetValue(topic, out var existing))
             {
                 existing.Mode = mode;
+                if (!mode.HasFlag(SwarmJoinMode.Server) && existing.MayBeAnnounced)
+                {
+                    existing.MayBeAnnounced = false;
+                    withdraw = true;
+                }
+
                 state = existing;
             }
             else
@@ -162,6 +169,11 @@ public sealed partial class PeerSwarm : IAsyncDisposable
         }
 
         Log.Joined(_logger, Short(topic.ToString()), mode);
+        if (withdraw)
+        {
+            await _transport.UnannounceAsync(topic, cancellationToken).ConfigureAwait(false);
+        }
+
         await RefreshAsync(state, cancellationToken).ConfigureAwait(false);
     }
 
@@ -197,7 +209,7 @@ public sealed partial class PeerSwarm : IAsyncDisposable
         }
 
         Log.Left(_logger, Short(topic.ToString()));
-        if (state.Mode.HasFlag(SwarmJoinMode.Server))
+        if (state.MayBeAnnounced)
         {
             await _transport.UnannounceAsync(topic, cancellationToken).ConfigureAwait(false);
         }
@@ -368,7 +380,7 @@ public sealed partial class PeerSwarm : IAsyncDisposable
         }
 
         await _shutdown.CancelAsync().ConfigureAwait(false);
-        foreach (var topic in topics.Where(t => t.Mode.HasFlag(SwarmJoinMode.Server)))
+        foreach (var topic in topics.Where(t => t.MayBeAnnounced))
         {
             try
             {
@@ -448,13 +460,34 @@ public sealed partial class PeerSwarm : IAsyncDisposable
     private async Task RefreshAsync(TopicState state, CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, state.Cancellation.Token);
-        var mode = state.Mode;
+        SwarmJoinMode mode;
+        lock (_gate)
+        {
+            mode = state.Mode;
+            if (mode.HasFlag(SwarmJoinMode.Server))
+            {
+                state.MayBeAnnounced = true;
+            }
+        }
+
         var failures = new List<Exception>();
         if (mode.HasFlag(SwarmJoinMode.Server))
         {
             try
             {
                 await _transport.AnnounceAsync(state.Topic, linked.Token).ConfigureAwait(false);
+
+                // A concurrent JoinAsync may have dropped Server mode and withdrawn while this announce was in flight.
+                bool stillServer;
+                lock (_gate)
+                {
+                    stillServer = state.Mode.HasFlag(SwarmJoinMode.Server);
+                }
+
+                if (!stillServer)
+                {
+                    await _transport.UnannounceAsync(state.Topic, linked.Token).ConfigureAwait(false);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -863,6 +896,9 @@ public sealed partial class PeerSwarm : IAsyncDisposable
         public DiscoveryTopic Topic { get; } = topic;
 
         public SwarmJoinMode Mode { get; set; } = mode;
+
+        /// <summary>True once an announcement was attempted and not yet withdrawn; guarded by the swarm lock.</summary>
+        public bool MayBeAnnounced { get; set; }
 
         public CancellationTokenSource Cancellation { get; } = cancellation;
 

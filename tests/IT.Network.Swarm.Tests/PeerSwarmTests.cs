@@ -380,6 +380,29 @@ public sealed class PeerSwarmTests
     }
 
     [Fact]
+    public async Task Dropping_server_mode_withdraws_the_announcement()
+    {
+        var network = new InMemoryNetwork();
+        await using var a = new TestNode(network, Manual);
+        var topic = DiscoveryTopics.Public("mode change");
+        var other = DiscoveryTopics.Public("mode change, disposed");
+        await a.Swarm.JoinAsync(topic, SwarmJoinMode.Both, Ct);
+        await a.Swarm.JoinAsync(other, SwarmJoinMode.Server, Ct);
+        Assert.Contains(a.Transport.LocalAddress, network.Lookup(topic));
+
+        await a.Swarm.JoinAsync(topic, SwarmJoinMode.Client, Ct);
+        Assert.Empty(network.Lookup(topic));
+        await a.Swarm.JoinAsync(topic, SwarmJoinMode.Server, Ct);
+        Assert.Contains(a.Transport.LocalAddress, network.Lookup(topic));
+
+        await a.Swarm.JoinAsync(other, SwarmJoinMode.Client, Ct);
+        await a.Swarm.JoinAsync(other, SwarmJoinMode.Both, Ct);
+        await a.Swarm.DisposeAsync();
+        Assert.Empty(network.Lookup(topic));
+        Assert.Empty(network.Lookup(other));
+    }
+
+    [Fact]
     public async Task Connect_to_peer_uses_contact_records_and_pins_the_identity()
     {
         var network = new InMemoryNetwork();
