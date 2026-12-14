@@ -7,7 +7,7 @@
 | 3–8 | Pending | None |
 
 ## Open gates
-- Phase 2 gate: decision 12 (Abstractions deferral), win-x64 clean-machine load (VC++ runtime packaging) and real NAT evidence (currently pending). See the Phase 2 gate assessment.
+- Phase 2 gate: win-x64 clean-machine load (VC++ runtime packaging) and real NAT evidence (currently pending). See the Phase 2 gate assessment.
 - Reviewed secure protocol and PQC provider selection.
 - Canonical key encodings, mnemonic format, root entropy and encrypted file format.
 - Rekey thresholds and supported runtime matrix.
@@ -204,7 +204,7 @@ The first local-testnet run of the isolation probe failed, which exposed two ups
     - It adds a function and changes no existing signature or struct.
     - If upstream adds an equivalent, switch to upstream's version.
 
-12. Phase 2 delivers only the raw `IT.HyperDHT` API. Transport contracts in `IT.Network.Abstractions` (docs/02-transport.md) are deferred until the raw transport gate passes. **Needs owner approval.**
+12. Phase 2 delivers only the raw `IT.HyperDHT` API. Transport contracts in `IT.Network.Abstractions` (docs/02-transport.md) are deferred until the raw transport gate passes. **Approved by the owner 2026-12-13.**
 13. Network defaults:
     - Private network is the default; Public is an explicit opt-in.
     - Bootstrap endpoints must be IPv4 literals. Hostnames are not resolved.
@@ -308,7 +308,7 @@ The first local-testnet run of the isolation probe failed, which exposed two ups
 | Real NAT evidence or pending status | **Pending** | No real-NAT/CGNAT/cellular run. The flat-bridge firewalled finding (above) is to be investigated in that work |
 
 **Gate result: not yet passed. Blocked on owner decisions:**
-1. Decision 12: defer `IT.Network.Abstractions` transport contracts until after the raw gate.
+1. ~~Decision 12: defer `IT.Network.Abstractions` transport contracts until after the raw gate.~~ **Approved 2026-12-13.**
 2. Whether win-x64 clean-machine load may stay pending until the VC++ runtime packaging decision (docs/06-release.md), or must be resolved now.
 3. Whether a recorded **pending** NAT status satisfies this gate (the phase text allows "pending status"), with real-NAT testing scheduled as separate opt-in Internet tests.
 
