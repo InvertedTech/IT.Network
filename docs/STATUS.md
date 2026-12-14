@@ -315,6 +315,19 @@ Fork `8c96802` (bind address):
   - Bindings drift: none.
   - App, end to end in WSL: `--host 192.0.2.1` without `--bind` exits 70 (`address not available`); `--bind 0.0.0.0` logs "advertising 192.0.2.1:49811 (bound 0.0.0.0:49811)" and SIGINT exits cleanly; `--bind ::1` exits 64.
   - Windows Release build: 0 warnings.
+- CI run 49206824345 for `319a1c2` **failed** in the linux-x64 bootstrap container test: `native/docker-bootstrap-test.sh` still grepped for the old "Bootstrap node listening on" start log. The JS peers, the echo and the SIGTERM exit all passed. The local evidence above had not run the container test. Fixed by matching the new "advertising … (bound …)" message.
+
+NatProbe CLI (`apps/IT.Network.NatProbe`):
+- `listen` echoes on a HyperDHT server. `connect` measures connect time and RTT pings, then sends a bulk payload concurrently and checks it with SHA-256. Output is JSON lines.
+- Each probe records the OS/RID/version, whether bootstrap succeeded (with port preservation), and the path. The path is derived from the native punch/relay counter delta (`open`, `holepunch-consistent`, `holepunch-random`, `relay`, or `unclassified`); hyperdht-cpp has no NAT-type getter. Failures report the stage plus the error domain and native code.
+- Addresses print only as a class (`public`, `private`, `cgnat`, `loopback`, …) and a port, unless `--show-ips` is given. Bootstrap endpoints must be IPv4 literals (no DNS).
+- `--bind` selects the local IPv4. Exit codes: 0 ok, 2 probe failed, 64 usage, 70 internal.
+- New public API: `HyperDhtNode.GetStatisticsAsync` / `HyperDhtNodeStatistics` (the punch and relay counters).
+- Tests (`tests/IT.Network.NatProbe.Tests`) cover option parsing and rejection, address classes, path derivation, a loopback end-to-end listen/connect (300000 bytes plus 3 pings, with `sha256Match` and no address leak), and an unknown key failing at `connect` with native code -2.
+- Evidence:
+  - Windows: 28 passed, 2 skipped (no local native).
+  - WSL `native/verify-linux.sh`: NatProbe 30/30; Native 16/16; HyperDHT 22 passed and 6 skipped (JS oracle); Harness 10/10.
+  - Windows Release build: 0 warnings.
 
 ### Phase 2 gate assessment (2026-12-14)
 | Criterion | State | Evidence |

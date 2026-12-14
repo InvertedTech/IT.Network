@@ -28,6 +28,18 @@ internal enum HyperDhtNodeEvent
 public sealed record HyperDhtNodeState(bool IsOnline, bool IsBootstrapped, bool IsPersistent, bool IsDegraded, ushort Port, IPEndPoint? PublicEndPoint);
 
 /// <summary>
+/// Cumulative NAT traversal counters of a node (JS <c>dht.stats</c>). Holepunch counts are successful connects by the
+/// strategy used: both sides consistent NAT, a random NAT on either side, or an open side (direct, no probing).
+/// </summary>
+/// <param name="PunchesConsistent">Connects punched with both sides behind consistent NAT.</param>
+/// <param name="PunchesRandom">Connects punched with a random NAT on either side.</param>
+/// <param name="PunchesOpen">Connects where either side was open (no probing).</param>
+/// <param name="RelayAttempts">Relayed connection attempts.</param>
+/// <param name="RelaySuccesses">Relayed connections that succeeded.</param>
+/// <param name="RelayAborts">Relayed connections that were aborted.</param>
+public sealed record HyperDhtNodeStatistics(int PunchesConsistent, int PunchesRandom, int PunchesOpen, int RelayAttempts, int RelaySuccesses, int RelayAborts);
+
+/// <summary>
 /// A raw HyperDHT node: connect and listen by public key, discovery, announce and DHT storage. Each node owns one native
 /// instance on a dedicated event-loop thread.
 /// </summary>
@@ -189,6 +201,19 @@ public sealed class HyperDhtNode : IAsyncDisposable
                     HyperDhtNative.hyperdht_port(dht),
                     publicEndPoint);
             },
+            cancellationToken);
+
+    /// <summary>Reads the node's cumulative holepunch and relay counters.</summary>
+    /// <param name="cancellationToken">Cancels the request before it runs.</param>
+    public unsafe Task<HyperDhtNodeStatistics> GetStatisticsAsync(CancellationToken cancellationToken = default) =>
+        RunAsync(
+            static (_, dht) => new HyperDhtNodeStatistics(
+                HyperDhtNative.hyperdht_punch_stats_consistent(dht),
+                HyperDhtNative.hyperdht_punch_stats_random(dht),
+                HyperDhtNative.hyperdht_punch_stats_open(dht),
+                HyperDhtNative.hyperdht_relay_stats_attempts(dht),
+                HyperDhtNative.hyperdht_relay_stats_successes(dht),
+                HyperDhtNative.hyperdht_relay_stats_aborts(dht)),
             cancellationToken);
 
     /// <summary>Adds a node to the routing table (for example another bootstrap node, or a saved peer).</summary>

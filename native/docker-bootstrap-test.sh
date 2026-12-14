@@ -106,7 +106,7 @@ echo "== SIGTERM shutdown"
 "$docker" stop -t 20 "$net-boot" >/dev/null
 code="$("$docker" inspect -f '{{.State.ExitCode}}' "$net-boot")"
 [ "$code" = 0 ] || fail "bootstrap exit code $code after SIGTERM"
-"$docker" logs "$net-boot" 2>&1 | grep -q "Bootstrap node listening on $boot:$port" || fail "missing start log"
+"$docker" logs "$net-boot" 2>&1 | grep -q "Bootstrap node advertising $boot:$port (bound $boot:$port)" || fail "missing start log"
 "$docker" logs "$net-boot" 2>&1 | grep -q "Shutting down" || fail "missing shutdown log"
 "$docker" logs "$net-boot" 2>&1 | tail -n 3
 

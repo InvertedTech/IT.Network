@@ -257,6 +257,7 @@ public sealed class NodeTests
 
         var bootstrapState = await network.Bootstrapper.GetStateAsync(Ct).WaitAsync(Timeout, Ct);
         Assert.Equal(network.BootstrapEndPoint.Port, bootstrapState.Port);
+        Assert.Equal(new HyperDhtNodeStatistics(0, 0, 0, 0, 0, 0), await node.GetStatisticsAsync(Ct).WaitAsync(Timeout, Ct));
     }
 
     [Fact]

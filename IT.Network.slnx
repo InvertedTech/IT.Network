@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/apps/">
     <Project Path="apps/IT.HyperDHT.Bootstrap/IT.HyperDHT.Bootstrap.csproj" />
+    <Project Path="apps/IT.Network.NatProbe/IT.Network.NatProbe.csproj" />
     <Project Path="apps/IT.Network.Relay/IT.Network.Relay.csproj" />
     <Project Path="apps/IT.Network.TestHarness/IT.Network.TestHarness.csproj" />
   </Folder>
@@ -20,6 +21,7 @@
     <Project Path="tests/IT.HyperDHT.Native.Tests/IT.HyperDHT.Native.Tests.csproj" />
     <Project Path="tests/IT.HyperDHT.Tests/IT.HyperDHT.Tests.csproj" />
     <Project Path="tests/IT.Network.Architecture.Tests/IT.Network.Architecture.Tests.csproj" />
+    <Project Path="tests/IT.Network.NatProbe.Tests/IT.Network.NatProbe.Tests.csproj" />
     <Project Path="tests/IT.Network.TestHarness.Tests/IT.Network.TestHarness.Tests.csproj" />
   </Folder>
 </Solution>
