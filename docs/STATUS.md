@@ -4,7 +4,7 @@
 |---|---|---|
 | 1 Native foundation | **Gate passed** (linux-x64, win-x64; CI run 49078640539) | See Phase 1 below; `docs/evidence/phase1-upstream-audit.md` |
 | 2 Raw HyperDHT transport | **Gate passed** (owner acceptance 2026-12-14) | See Phase 2 gate assessment below |
-| 3 Cryptography and identity | **In progress** (increments 1–2: crypto providers, peer IDs) | See Phase 3 below |
+| 3 Cryptography and identity | **In progress** (increments 1–3: crypto providers, peer IDs, key files) | See Phase 3 below |
 | 4–8 | Pending | None |
 
 ## Open gates
@@ -492,12 +492,63 @@ SHA-512( "IT.Network identity fingerprint v1" || 0x00 || u8 len(suiteId) || suit
 
 **To freeze before release (owner review):** the suite identifier, the fingerprint domain string and layout, and the vectors.
 
+### Increment 3: encrypted key files (proposal v1, not frozen)
+
+`IT.Identity.EncryptedKeyFile` adds `Seal`/`Open` and `WriteAtomicAsync`/`ReadAsync`. Integers in the layout are big-endian:
+```
+"ITNETKEY" | u8 version=1 | u8 kdf=1 (Argon2id v0x13) | u8 aead=1 (AES-256-GCM) | u8 len(contentType) | contentType
+| u32 t | u32 m(KiB) | u32 p | salt[16] | nonce[12] | u32 len(ct) | ct | tag[16]
+```
+
+**Construction:**
+- Key: Argon2id(passphrase, salt), 32 bytes.
+- AES-256-GCM, with every header byte as associated data.
+- Salt and nonce are fresh random values for each seal.
+- The passphrase is caller-supplied bytes, either a password or an external secret for unattended use.
+- The content type (for example `it.identity.primary.mldsa87`) is authenticated and must match on open, so one kind of key file can't be substituted for another.
+- Unknown versions, KDFs or AEADs are rejected (`Unsupported`); there is no implicit migration.
+- The derived key is cleared on a best-effort basis.
+
+**Bounds (`KeyFileLimits`, proposed defaults):**
+- Writing defaults to RFC 9106 §4's second recommended option (t=3, m=64 MiB, p=4), with a minimum of t≥2 and m≥19 MiB.
+- Reading rejects t>16, m>1 GiB, p>16 or a payload over 64 KiB before deriving a key.
+- `ReadAsync` refuses files above the size bound.
+
+**Errors.** `KeyFileError` has the values `Malformed`, `Unsupported`, `LimitsExceeded`, `ContentTypeMismatch` and `AuthenticationFailed`. A wrong passphrase and a tampered file are deliberately indistinguishable.
+
+**Atomic writes.** The file is written to a new temp file in the same directory with WriteThrough and `Flush(true)`, then renamed over the target. It is created with mode 0600 on Unix, and the temp file is deleted on failure or cancellation. Durability of the directory entry after power loss is best effort, since there is no directory fsync.
+
+**Vectors.** `tests/IT.Identity.Tests/Vectors/keyfile-v1.json` holds 3 files produced by `generate_keyfile_vectors.py`, using Python argon2-cffi 25.1.0 and cryptography 51.0.1 (test oracle only) with fixed salt and nonce. C# opens all of them, which confirms the layout, the authenticated header and the KDF wiring against an independent implementation.
+
+**Tests:** 9 new tests in `IT.Identity.Tests`:
+- Round-trip, at both the cheap test parameters and the real defaults.
+- Independent vectors.
+- Wrong passphrase.
+- A sweep flipping bit 0 and bit 7 of every byte, where every case must be rejected.
+- Every truncation length and trailing data.
+- Version, content type and limit checks before key derivation.
+- Argument validation.
+- Atomic replace leaving no temp files, the 0600 mode on Unix, cancellation leaving the old file intact, and the read size bound.
+
+| Command | Platform | Result |
+|---|---|---|
+| `dotnet test --project tests/IT.Identity.Tests -c Release` | Windows | 41 passed, 0 failed, 0 skipped |
+| same | WSL Ubuntu 26.04 | 41 passed, 0 failed, 0 skipped (includes the 0600 check) |
+| `dotnet test --solution IT.Network.slnx -c Release --no-build` | Windows | 154 total, 115 passed, 0 failed, 39 skipped (native tests needing the native build) |
+
+**To freeze before release (owner review):**
+- The layout.
+- Magic and IDs.
+- Default and limit values.
+- Content type naming.
+- The migration policy for future versions.
+
 ### Format choices (proposals, not frozen)
 These will be implemented in later increments as clearly marked proposals and frozen only after owner review:
 - Identity suite ID (`mldsa87-sha512`, implemented in increment 2).
 - Fingerprint domain-separated encoding (implemented in increment 2).
-- Encrypted key file format (Argon2id + AES-256-GCM).
+- Encrypted key file format (Argon2id + AES-256-GCM, implemented in increment 3).
 - Mnemonic format (BIP-39 24 words candidate; wordlist licence to be verified).
 
 ### Next action
-Increment 3: encrypted, versioned key files (Argon2id + AES-256-GCM, bounded KDF parameters, atomic writes, tamper and wrong-password rejection).
+Increment 4: mnemonic recovery. This needs an owner decision on the mnemonic format and root entropy (BIP-39 24 words / 256-bit candidate) before implementation; device delegation and revocation records can proceed in parallel.
