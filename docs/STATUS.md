@@ -58,6 +58,7 @@ For each phase record date, commit, commands, platform, passed/failed/skipped te
 | `dotnet test --project tests/IT.HyperDHT.Native.Tests -c Release --no-build` with `ITNET_REQUIRE_NATIVE=1` | 1 passed, **1 failed** (expected: no native asset). Shows that gate runs cannot pass without a real native library |
 | Mutation: temporarily added `IT.Network.Security -> IT.HyperDHT` | 2 architecture tests failed as expected; change reverted; locked restore still succeeds |
 | `dotnet apps/IT.HyperDHT.Bootstrap/bin/Release/net10.0/IT.HyperDHT.Bootstrap.dll`, same for `IT.Network.Relay` | Each prints its not-implemented message, exit code 70 |
+| CI run 49219290048 (`4981820`, includes `de9122a`; the de9122a run was cancelled by the push), all 6 jobs | ubuntu-24.04 x64/arm64, macos-15, windows-2025, native linux-x64/win-x64 | **Passed** |
 | Launch `IT.Network.TestHarness.exe` for 8 s | Running, responding, title "IT.Network Test Harness"; then stopped |
 
 ### Not executed (not claimed)
@@ -682,6 +683,7 @@ The seed is never displayed, and the UTF-8 passphrase bytes and exported seed ar
 | `dotnet build IT.Network.slnx -c Release` | Windows | 0 warnings, 0 errors |
 | `dotnet test --project tests/IT.Network.TestHarness.Tests -c Release --no-build` | Windows | 14 total, 13 passed, 1 skipped (native) |
 | `dotnet test --solution IT.Network.slnx -c Release --no-build` | Windows | 172 total, 133 passed, 0 failed, 39 skipped |
+| CI run 49219290048 (`4981820`, includes `de9122a`; the de9122a run was cancelled by the push), all 6 jobs | ubuntu-24.04 x64/arm64, macos-15, windows-2025, native linux-x64/win-x64 | **Passed** |
 | Launch `IT.Network.TestHarness.exe` for 8 s | Windows | Window "IT.Network Test Harness" opened and stayed running (launch smoke only; no interaction automated) |
 
 New tests:
@@ -694,9 +696,22 @@ New tests:
 
 Code review found one issue, now fixed. Closing the window during a background generate or load could store a new key in an already-disposed session, so its seed would never be cleared. `IdentitySession` now takes a lock, and a key that arrives after dispose is disposed immediately with `ObjectDisposedException`.
 
+### Phase 3 gate assessment (2026-12-15)
+| Gate item (`docs/phases/03.md`) | Status | Evidence |
+|---|---|---|
+| Known-answer and cross-provider tests | Met | Increment 1. Known-answer tests run for each provider. Cross-provider ML-DSA-87 and ML-KEM-1024 tests (platform ↔ BouncyCastle) ran on Windows CNG (local and windows-2025 CI) and WSL OpenSSL 3.5. They are skipped on Ubuntu 24.04 and macOS-15, which have no platform PQC |
+| Deterministic recovery | **Not met (blocked)** | Seed → key → peer ID is deterministic (`IdentityKey.FromSeed`; key file reload test). Mnemonic recovery is not implemented until the owner picks a format |
+| Tamper and wrong-password rejection | Met | Increment 3 key file tests (bit-flip loop, wrong passphrase, content type, limits); harness wrong-passphrase test |
+| Canonical encoding tests | Met | Increments 2 and 4: peer ID, delegation and revocation decode/encode round trips, plus trailing-data and non-canonical rejection |
+| Delegation and revocation checks | Met | Increments 4 and 5: expiry, revocation, a wrong primary, tampering, a revoked device without a delegation |
+| No public identity signing API | Met | `IdentityKey.Sign` is internal; only domain-separated delegation and revocation issuers sign |
+| Unresolved format choices documented before freezing | Documented; **freeze pending owner** | Unfrozen proposals: suite ID and fingerprint layout, key file layout and limits, content-type naming, delegation and revocation layouts and signing contexts, trust API semantics, provider strategy option A |
+
+**Gate result: NOT PASSED.** Every implementable item is met. Two owner actions remain: choosing the mnemonic format (which unblocks deterministic recovery) and reviewing and freezing the formats. Phase 4 does not start until these are resolved or the owner revises the scope.
+
 ### Next action
 - Mnemonic recovery and deterministic recovery: **blocked** on the owner's choice of mnemonic format (BIP-39 24 words / 256-bit recommended).
 - Owner decisions needed:
   - The SDK bump to 10.0.14 or later (security finding above).
   - Whether to add a NativeAOT CI job.
-- Remaining Phase 3 work: the gate assessment.
+- Remaining Phase 3 work: none that can be implemented without the owner (see the gate assessment).
