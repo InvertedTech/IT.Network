@@ -24,8 +24,10 @@
     <Project Path="tests/IT.Identity.Tests/IT.Identity.Tests.csproj" />
     <Project Path="tests/IT.Network.AotSmoke/IT.Network.AotSmoke.csproj" />
     <Project Path="tests/IT.Network.Architecture.Tests/IT.Network.Architecture.Tests.csproj" />
+    <Project Path="tests/IT.Network.Discovery.Tests/IT.Network.Discovery.Tests.csproj" />
     <Project Path="tests/IT.Network.NatProbe.Tests/IT.Network.NatProbe.Tests.csproj" />
     <Project Path="tests/IT.Network.Security.Tests/IT.Network.Security.Tests.csproj" />
+    <Project Path="tests/IT.Network.Swarm.Tests/IT.Network.Swarm.Tests.csproj" />
     <Project Path="tests/IT.Network.TestHarness.Tests/IT.Network.TestHarness.Tests.csproj" />
   </Folder>
 </Solution>

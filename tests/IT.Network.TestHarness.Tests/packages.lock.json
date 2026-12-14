@@ -345,7 +345,8 @@
         "dependencies": {
           "IT.Network.Abstractions": "[0.0.0-dev, )",
           "IT.Network.Discovery": "[0.0.0-dev, )",
-          "IT.Network.Security": "[0.0.0-dev, )"
+          "IT.Network.Security": "[0.0.0-dev, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )"
         }
       },
       "it.network.testharness": {
