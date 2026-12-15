@@ -36,11 +36,25 @@ jobs:
         with:
           global-json-file: global.json
 
+      # Node.js is only the pinned JS protomux interop oracle for tests (tests/interop); never used in production.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.21.0
+
+      - name: Install pinned JS protomux oracle (protomux 3.13.1)
+        shell: bash
+        run: cd tests/interop/protomux-3.13.1 && npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Restore (locked)
         run: dotnet restore IT.Network.slnx --locked-mode
 
       - name: Build
         run: dotnet build IT.Network.slnx -c Release --no-restore
+
+      - name: Multiplexing tests with the protomux oracle required (ITNET_REQUIRE_INTEROP=1)
+        env:
+          ITNET_REQUIRE_INTEROP: "1"
+        run: dotnet test --project tests/IT.Network.Multiplexing.Tests -c Release --no-build
 
       # Native assets are not built until the Phase 1 upstream license/fork gate is approved, so
       # ITNET_REQUIRE_NATIVE is unset and native smoke tests report as skipped, never as passed.
