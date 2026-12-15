@@ -50,6 +50,13 @@ public sealed record SecureSessionOptions
     /// </summary>
     public string? RemoteEndpoint { get; init; }
 
+    /// <summary>
+    /// Responder only: the store of tickets this side issued. When set, an initiator presenting an outstanding, unexpired
+    /// ticket from the store resumes with it (TLS 1.3 PSK with a fresh hybrid key exchange); otherwise the full
+    /// certificate handshake runs. Null (default) never accepts resumption.
+    /// </summary>
+    public ResumptionTicketStore? ResumptionTickets { get; init; }
+
     internal void Validate()
     {
         ArgumentNullException.ThrowIfNull(TrustProvider);

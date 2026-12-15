@@ -1,4 +1,5 @@
 using IT.Identity;
+using System.Security.Cryptography;
 using IT.Identity.Trust;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Tls;
@@ -9,7 +10,9 @@ namespace IT.Network.Security.Tls;
 /// <summary>
 /// Secure sessions over TLS 1.3 using the BouncyCastle implementation, restricted to hybrid
 /// <c>SecP384r1MLKEM1024</c> key exchange, mutual ML-DSA-87 authentication pinned to peer IDs and
-/// <c>TLS_AES_256_GCM_SHA384</c>. Resumption and early data are disabled. See docs/evidence/phase4-protocol-selection.md.
+/// <c>TLS_AES_256_GCM_SHA384</c>. Early data is disabled. Resumption uses single-use tickets issued over an established
+/// session and presented as TLS 1.3 external PSKs in <c>psk_dhe_ke</c> mode, so the hybrid key exchange always runs (see
+/// <see cref="ResumptionTicket"/>). See docs/evidence/phase4-protocol-selection.md.
 /// </summary>
 public sealed class TlsSecureSessionProvider : ISecureSessionProvider
 {
@@ -53,7 +56,35 @@ public sealed class TlsSecureSessionProvider : ISecureSessionProvider
     public Task<SecureSession> AcceptAsync(Stream transport, IdentityKey localIdentity, SecureSessionOptions? options = null, CancellationToken cancellationToken = default) =>
         HandshakeAsync(transport, localIdentity, initiator: false, null, options, cancellationToken);
 
-    private async Task<SecureSession> HandshakeAsync(Stream transport, IdentityKey localIdentity, bool initiator, PeerId? expectedPeer, SecureSessionOptions? options, CancellationToken cancellationToken)
+    /// <inheritdoc />
+    public async Task<SecureSession> ResumeAsync(Stream transport, IdentityKey localIdentity, ResumptionTicket ticket, SecureSessionOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transport);
+        ArgumentNullException.ThrowIfNull(ticket);
+        (byte[] Identity, byte[] Key) psk;
+        try
+        {
+            psk = ticket.Consume(_time);
+        }
+        catch
+        {
+            await transport.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        try
+        {
+            return await HandshakeAsync(transport, localIdentity, initiator: true, ticket.Issuer.PeerId, options, cancellationToken, psk, ticket.Issuer).ConfigureAwait(false);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(psk.Key);
+        }
+    }
+
+    private async Task<SecureSession> HandshakeAsync(
+        Stream transport, IdentityKey localIdentity, bool initiator, PeerId? expectedPeer, SecureSessionOptions? options, CancellationToken cancellationToken,
+        (byte[] Identity, byte[] Key)? psk = null, AuthenticatedPeer? ticketIssuer = null)
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(localIdentity);
@@ -87,14 +118,14 @@ public sealed class TlsSecureSessionProvider : ISecureSessionProvider
             var crypto = new BcTlsCrypto(new SecureRandom());
             if (initiator)
             {
-                var client = new PqTlsClient(crypto, localIdentity, expectedPeer);
+                var client = new PqTlsClient(crypto, localIdentity, expectedPeer, psk);
                 var clientProtocol = new RekeyingClientProtocol();
                 (protocol, peer) = (clientProtocol, client);
                 clientProtocol.Connect(client);
             }
             else
             {
-                var server = new PqTlsServer(crypto, localIdentity);
+                var server = new PqTlsServer(crypto, localIdentity, options.ResumptionTickets);
                 var serverProtocol = new RekeyingServerProtocol();
                 (protocol, peer) = (serverProtocol, server);
                 serverProtocol.Accept(server);
@@ -121,19 +152,28 @@ public sealed class TlsSecureSessionProvider : ISecureSessionProvider
                 await WriteOutputAsync(protocol, transport, buffer, linked.Token).ConfigureAwait(false);
             }
 
-            if (protocol.IsClosed || peer.PeerIdentity is null || !TlsSuite.IsNegotiated(peer.Context.SecurityParameters))
+            if (psk is not null && !peer.Resumed)
+            {
+                throw new SecureSessionException(SecureSessionError.ResumptionRejected, "The responder did not accept the resumption ticket.");
+            }
+
+            var resumedPeer = psk is not null ? ticketIssuer : (peer as PqTlsServer)?.Ticket?.Peer;
+            if (protocol.IsClosed || (resumedPeer is null && peer.PeerIdentity is null) || !TlsSuite.IsNegotiated(peer.Context.SecurityParameters))
             {
                 throw new SecureSessionException(SecureSessionError.HandshakeFailed, "The negotiated parameters violate the session policy.");
             }
 
-            var authenticated = new AuthenticatedPeer(peer.PeerIdentity, null, options.ContactName);
+            // A resumed peer keeps the identity (and delegation) it authenticated with when the ticket was issued; the
+            // trust provider is consulted again so a peer blocked since then cannot resume.
+            var authenticated = resumedPeer ?? new AuthenticatedPeer(peer.PeerIdentity!, null, options.ContactName);
             var trust = await options.TrustProvider.EvaluateAndCommitAsync(authenticated, linked.Token).ConfigureAwait(false);
             if (trust.Level == TrustLevel.Rejected)
             {
                 throw new SecureSessionException(SecureSessionError.PeerRejected, "The trust provider rejected the peer: " + trust.Reason);
             }
 
-            session = new TlsSecureSession(protocol, transport, authenticated, trust, initiator, options, _time);
+            var context = (peer as PqTlsServer)?.Ticket?.Context ?? [];
+            session = new TlsSecureSession(protocol, transport, authenticated, trust, initiator, options, _time, resumed: peer.Resumed, context);
             return session;
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
@@ -144,6 +184,10 @@ public sealed class TlsSecureSessionProvider : ISecureSessionProvider
         {
             throw new SecureSessionException(
                 SecureSessionError.HandshakeFailed, $"The peer aborted the handshake ({AlertDescription.GetText(ex.AlertDescription)}).", ex);
+        }
+        catch (TlsFatalAlert ex) when (psk is not null && peer?.IdentityRejected == true)
+        {
+            throw new SecureSessionException(SecureSessionError.ResumptionRejected, "The responder did not accept the resumption ticket.", ex);
         }
         catch (TlsFatalAlert ex)
         {
@@ -158,6 +202,10 @@ public sealed class TlsSecureSessionProvider : ISecureSessionProvider
         finally
         {
             _handshakeSlots.Release();
+            if ((peer as PqTlsServer)?.Ticket is { } redeemed)
+            {
+                CryptographicOperations.ZeroMemory(redeemed.Key);
+            }
 
             // Cancellation by the caller is not the peer's fault, so it does not count toward a block.
             if (inbound && (session is not null || !cancellationToken.IsCancellationRequested))

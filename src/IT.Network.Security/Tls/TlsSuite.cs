@@ -34,6 +34,9 @@ internal static class TlsSuite
     public static SecureSessionParameters Parameters { get; } = new(
         ProviderName, ProtocolVersionText, ApplicationProtocolText, "TLS_AES_256_GCM_SHA384", "SecP384r1MLKEM1024", "mldsa87");
 
+    /// <summary>Parameters of a resumed session: the same key exchange, authenticated by the external PSK.</summary>
+    public static SecureSessionParameters ResumedParameters { get; } = Parameters with { SignatureScheme = "external-psk (psk_dhe_ke)" };
+
     /// <summary>True if the negotiated parameters are exactly the approved suite.</summary>
     public static bool IsNegotiated(SecurityParameters parameters) =>
         TlsUtilities.IsTlsV13(parameters.NegotiatedVersion)

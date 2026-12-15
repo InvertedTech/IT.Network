@@ -40,4 +40,17 @@ public interface ISecureSessionProvider
     /// <exception cref="SecureSessionException">The handshake failed, timed out, was refused by a limit, or the peer was rejected.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     Task<SecureSession> AcceptAsync(Stream transport, IdentityKey localIdentity, SecureSessionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs the initiator handshake on <paramref name="transport"/> resuming with <paramref name="ticket"/>, which is
+    /// consumed whether or not the handshake succeeds. The new session performs a fresh hybrid key exchange and is
+    /// authenticated by the ticket's key; the responder is <see cref="ResumptionTicket.Issuer"/>. No early data is sent.
+    /// The session takes ownership of the transport, which is disposed if the handshake fails.
+    /// </summary>
+    /// <exception cref="SecureSessionException">
+    /// <see cref="SecureSessionError.ResumptionRejected"/> if the ticket was used, expired or refused by the responder;
+    /// other errors as for <see cref="ConnectAsync"/>.
+    /// </exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    Task<SecureSession> ResumeAsync(Stream transport, IdentityKey localIdentity, ResumptionTicket ticket, SecureSessionOptions? options = null, CancellationToken cancellationToken = default);
 }

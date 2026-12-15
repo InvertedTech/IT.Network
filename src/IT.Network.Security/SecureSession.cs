@@ -52,6 +52,15 @@ public abstract class SecureSession : Stream
     /// <summary>True if this side initiated the session.</summary>
     public bool IsInitiator { get; }
 
+    /// <summary>
+    /// True if the session was established by resuming with a <see cref="ResumptionTicket"/>: a fresh hybrid key exchange
+    /// authenticated by the ticket's pre-shared key rather than by new signatures.
+    /// </summary>
+    public bool IsResumed { get; protected init; }
+
+    /// <summary>On a resumed responder session, the context the ticket was issued with; otherwise empty.</summary>
+    public ReadOnlyMemory<byte> ResumptionContext { get; protected init; }
+
     /// <summary>Symmetric key updates sent by this side, including automatic ones and responses to peer requests.</summary>
     public abstract long KeyUpdatesSent { get; }
 

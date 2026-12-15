@@ -32,6 +32,12 @@ public enum SecureSessionError
 
     /// <summary>An inbound handshake was refused because the remote endpoint is temporarily blocked after repeated failures.</summary>
     EndpointBlocked,
+
+    /// <summary>
+    /// A resumption was refused: the ticket was expired, already used, unknown to the responder, or the responder did not
+    /// accept it. The logical session cannot be resumed; a new one must be established.
+    /// </summary>
+    ResumptionRejected,
 }
 
 /// <summary>A secure session failure. Messages contain no secrets.</summary>

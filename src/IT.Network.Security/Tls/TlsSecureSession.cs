@@ -33,9 +33,11 @@ internal sealed class TlsSecureSession : SecureSession
     private SecureSessionException? _failure;
     private int _disposed;
 
-    public TlsSecureSession(TlsProtocol protocol, Stream transport, AuthenticatedPeer peer, PeerTrustResult trust, bool isInitiator, SecureSessionOptions options, TimeProvider time)
-        : base(peer, trust, TlsSuite.Parameters, isInitiator)
+    public TlsSecureSession(TlsProtocol protocol, Stream transport, AuthenticatedPeer peer, PeerTrustResult trust, bool isInitiator, SecureSessionOptions options, TimeProvider time, bool resumed = false, byte[]? resumptionContext = null)
+        : base(peer, trust, resumed ? TlsSuite.ResumedParameters : TlsSuite.Parameters, isInitiator)
     {
+        IsResumed = resumed;
+        ResumptionContext = resumptionContext ?? [];
         _protocol = protocol;
         _rekeying = (IRekeyingProtocol)protocol;
         _transport = transport;
