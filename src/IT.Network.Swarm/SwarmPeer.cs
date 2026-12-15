@@ -7,7 +7,7 @@ namespace IT.Network.Swarm;
 
 /// <summary>
 /// An admitted swarm peer: an established PQC secure session with an authenticated identity. Read and write through
-/// <see cref="Stream"/> (one concurrent reader and one concurrent writer). The swarm learns that the connection ended
+/// <see cref="Stream"/> or <see cref="Session"/> (one concurrent reader and one concurrent writer). The swarm learns that the connection ended
 /// when a read returns end of stream or fails, a write fails, or the peer is disposed; it then removes the peer and
 /// raises <see cref="PeerSwarm.PeerDisconnected"/> once.
 /// </summary>
@@ -27,7 +27,7 @@ public sealed class SwarmPeer : IAsyncDisposable
         RemoteAddress = connection.RemoteAddress;
         RemoteEndpoint = connection.RemoteEndpoint;
         ConnectedAt = connectedAt;
-        Stream = new PeerStream(this, session);
+        Session = new PeerSession(this, session);
     }
 
     /// <summary>The authenticated peer ID.</summary>
@@ -66,8 +66,14 @@ public sealed class SwarmPeer : IAsyncDisposable
         }
     }
 
-    /// <summary>The secure session stream.</summary>
-    public Stream Stream { get; }
+    /// <summary>
+    /// The secure session, for layering protocols that require one (for example a multiplexer). It is the same object as
+    /// <see cref="Stream"/>: use only one of them, and the swarm still observes the end of the connection through it.
+    /// </summary>
+    public SecureSession Session { get; }
+
+    /// <summary>The secure session stream; the same object as <see cref="Session"/>.</summary>
+    public Stream Stream => Session;
 
     /// <summary>Completes when the connection has ended and the peer was removed from the swarm.</summary>
     public Task Completion => _closed.Task;
@@ -121,17 +127,29 @@ public sealed class SwarmPeer : IAsyncDisposable
     private void OnTransportEnded() => _ = DisposeAsync().AsTask();
 
     /// <summary>Delegates to the secure session and reports the end of the connection.</summary>
-    private sealed class PeerStream(SwarmPeer owner, SecureSession session) : Stream
+    private sealed class PeerSession(SwarmPeer owner, SecureSession session)
+        : SecureSession(session.Peer, session.Trust, session.Parameters, session.IsInitiator)
     {
         public override bool CanRead => session.CanRead;
 
         public override bool CanWrite => session.CanWrite;
 
-        public override bool CanSeek => false;
+        public override long KeyUpdatesSent => session.KeyUpdatesSent;
 
-        public override long Length => throw new NotSupportedException();
+        public override long KeyUpdatesReceived => session.KeyUpdatesReceived;
 
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override async ValueTask UpdateKeysAsync(CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await session.UpdateKeysAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                owner.OnTransportEnded();
+                throw;
+            }
+        }
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
@@ -178,10 +196,6 @@ public sealed class SwarmPeer : IAsyncDisposable
         public override Task FlushAsync(CancellationToken cancellationToken) => session.FlushAsync(cancellationToken);
 
         public override void Flush() => session.Flush();
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
 
         public override ValueTask DisposeAsync() => owner.DisposeAsync();
 
