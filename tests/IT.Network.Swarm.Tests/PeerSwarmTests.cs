@@ -93,7 +93,9 @@ public sealed class PeerSwarmTests
 
     private static async Task AssertConnectedPairAsync(TestNode a, TestNode b)
     {
-        await Eventually(() => a.PeerFor(b) is not null && b.PeerFor(a) is not null, "both sides admitted");
+        // After a simultaneous dial each side may briefly hold its own outgoing connection until the other side's
+        // inbound handshake completes and the lower-peer-ID rule replaces one; wait for both to hold the same session.
+        await Eventually(() => a.PeerFor(b) is { } x && b.PeerFor(a) is { } y && x.IsInitiator != y.IsInitiator, "both sides admitted the same connection");
         var ab = a.PeerFor(b)!;
         var ba = b.PeerFor(a)!;
         Assert.NotEqual(ab.IsInitiator, ba.IsInitiator);

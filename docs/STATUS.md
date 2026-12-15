@@ -7,7 +7,8 @@
 | 3 Cryptography and identity | **Gate passed** (2026-12-15; increments 1–7 including BIP-39 recovery; linux-x64 AOT verified) | See Phase 3 gate assessment below |
 | 4 Secure sessions | **Gate passed** (2026-12-14): protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey. Increments 1–2 implemented (BC provider, KeyUpdate rekey, admission limits, OpenSSL interop, BC review, harness). Owner-approved deferrals: tier-2 rekey (to migration/resumption) and delegation exchange | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
-| 6–8 | Pending | None |
+| 6 Multiplexing | **Gate assessed, awaiting owner decisions** (2026-12-15): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. New wire formats and defaults are proposals, not frozen | See Phase 6 below |
+| 7–8 | Pending | None |
 
 ## Open gates
 - Phase 2 gate passed; CGNAT, cellular and symmetric NAT evidence remain pending opt-in tests. win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13).
@@ -18,7 +19,8 @@
 - Supported runtime matrix. (Rekey thresholds accepted 2026-12-14: KeyUpdate after 15 minutes or 1 GiB.)
 - Package names, publishing credentials and original code license (repo currently contains an AGPL-3.0 LICENSE).
 - Identity disclosure policy not separately approved; no additional concealment features.
-- Carried forward from Phase 5 (owner decisions 2026-12-14): LAN multicast (mDNS) discovery is a later item; serving signed contact records over the network moves to Phase 6 (multiplexed sessions); the TLS 1.3 transient responder admission is accepted, and the Phase 6 mux read loop must read every session so rejected sessions close promptly.
+- Carried forward from Phase 5 (owner decisions 2026-12-14): LAN multicast (mDNS) discovery is a later item; serving signed contact records over the network moves to Phase 6 (multiplexed sessions, now implemented); the TLS 1.3 transient responder admission is accepted, and the Phase 6 mux read loop must read every session so rejected sessions close promptly (implemented and tested, see Phase 6).
+- Phase 6 owner questions (see Phase 6): freeze the negotiation, stream, RPC and contact-record wire formats; approve the multiplexer defaults, head-of-line backpressure semantics and the `SwarmPeer.Session` API addition.
 
 For each phase record date, commit, commands, platform, passed/failed/skipped tests, blockers, decisions requiring approval and next action.
 
@@ -1133,3 +1135,61 @@ All six recommendations were accepted:
 4. Approve the `ConnectToAnyPeerAsync` API (unpinned PQC connect; discloses the local certificate to the responder)?
 5. Approve the swarm defaults and backoff listed above?
 6. Accept the TLS 1.3 transient responder admission (closed on first read), or move trust evaluation into the certificate callback now?
+
+---
+
+## Phase 6: Multiplexing
+
+### Work completed (2026-12-15; commits 2d335a9, f8ec9ee, 774cea5, c0ebd4c, b3ab82e, b7a3f55)
+| Item | Result |
+|---|---|
+| Framing and Protomux wire (`IT.Network.Multiplexing`) | Each Protomux message is a uint24-LE length-prefixed frame (as secret-stream frames it), empty frames ignored, bounded by `MaxFrameBytes`. Channel 0 control messages follow Protomux 3.13.1: 0 batch (decoded, never sent), 1 open (uint local id, string protocol, optional buffer id, raw handshake), 2 reject (uint id), 3 close (uint id). Channel messages are uint id, uint type, raw payload. Compact encoding is strict: canonical integers only, valid UTF-8, bounded strings |
+| `Multiplexer` | The public constructor takes a `SecureSession` only, so a legacy or raw stream cannot be multiplexed by type (an internal raw constructor exists for fixture interop tests). The read loop always reads, so a session the peer rejected ends the multiplexer promptly (Phase 5 carry-forward). Same-protocol/id opens pair like Protomux (including simultaneous opens). Limits: local and remote channels, pending-open backlog, protocol name, channel id, handshake and frame sizes, per-channel receive queue (bytes and messages), send and control queues. Peer violations fail the multiplexer with `MultiplexerException(ProtocolViolation or LimitExceeded)`; unknown channels, types and control messages are ignored like Protomux |
+| Channels and typed messages | `MuxChannel` send/receive with cancellation, `ChannelListener` (accept, reject, disposal rejects queued requests), `IMessageSerializer<T>` for raw bytes, UTF-8 and System.Text.Json source-generated `JsonTypeInfo<T>` (AOT-safe) |
+| Protocol negotiation (`ProtocolDescriptor`) | Handshake `uint format(1) | uint min | uint max | uint count | string extension* | raw app`. The negotiated version is the highest common version; extensions are the intersection. Remote extensions must be non-empty and strictly sorted (canonical); versions are bounded to uint32. Incompatible or malformed peers are rejected and the listener continues |
+| Streams (`MuxStream : Stream`) | Credit-based flow control: handshake `uint format(1) | uint window | raw app`; messages 0 data, 1 credit (uint bytes), 2 end, 3 abort (uint code, string reason). Default window 256 KiB. A peer exceeding its credit aborts the stream. `CompleteWritesAsync` sends end; closing before both directions end aborts (like a TCP reset); a close without end is reported as truncation, never as end of stream; a canceled or partial write aborts rather than truncating silently |
+| RPC (`RpcChannel`) | Messages 0 request (uint id, string method, raw), 1 response (uint id, raw), 2 error (uint id, uint code, string), 3 cancel (uint id). Raw and typed calls, application error codes (internal errors hide details), `MethodNotFound`, `InvalidRequest`, `Busy`, bounded in-flight calls (callers wait for a slot) and concurrent handlers, cancellation reaches the handler, closed channels fail pending calls and nothing is replayed. Duplicate in-flight ids and unknown types close the channel. Not wire-compatible with protomux-rpc (not required) |
+| Contact-record serving (`IT.Network.ContactRecordExchange`) | Phase 5 deferral: protocol "it.network/contact-record" v1 over RPC, method "get", request is the peer ID text, response is the signed contact record v1; not found is error 256. The client verifies the record (signature, peer binding, expiry) and imports it into the `ContactRecordStore`; forged or other-peer records are reported `Invalid` |
+| `SwarmPeer.Session` (API addition, `IT.Network.Swarm`) | The swarm's per-peer stream wrapper is now a `SecureSession` subclass exposed as `SwarmPeer.Session` (`Stream` returns the same object), so swarm peers can be multiplexed without weakening the SecureSession-only constructor; end-of-connection bookkeeping is unchanged |
+| Harness | Every admitted swarm peer is multiplexed: a chat channel ("it.network/harness-chat", opened by the initiator) carries messages; "Send random stream (MiB)" sends up to 1 GiB of random data on a new "it.network/harness-transfer" stream and both sides log the byte count and SHA-256 |
+| JS oracle | `tests/interop/protomux-3.13.1` (exact pins, `package-lock.json`) and `tests/interop/protomux-oracle.js`: generates the raw fixtures (`tests/IT.Network.Multiplexing.Tests/Fixtures/protomux-3.13.1.json`, hex) and runs a live uint24-framed TCP peer. Node.js is a test oracle only. CI installs it with `npm ci --ignore-scripts` |
+
+### Proposed defaults (not yet approved)
+`MaxFrameBytes` 64 KiB, `MaxChannels` 256, `MaxRemoteChannels` 256, `MaxPendingIncomingChannels` 32, `MaxProtocolNameBytes` 256, `MaxChannelIdBytes` 256, `MaxHandshakeBytes` 16 KiB, `ChannelReceiveBufferBytes` 1 MiB (must be at least `MaxFrameBytes`), `ChannelReceiveBufferMessages` 1024, `MaxQueuedSendFrames` 64, `MaxQueuedControlFrames` 1024, `CloseTimeout` 2 s. Streams: window 256 KiB. RPC: `MaxInFlight` 64, `MaxConcurrentHandlers` 64, `MaxMethodNameBytes` 128, `MaxErrorMessageBytes` 1024.
+
+### Commands and results
+| Command / platform | Result |
+|---|---|
+| `dotnet build IT.Network.slnx -c Release` (win-x64, warnings as errors) | Success, 0 warnings |
+| `ITNET_REQUIRE_INTEROP=1 dotnet test --project tests/IT.Network.Multiplexing.Tests -c Release` (win-x64, Node v24.21.0) | **54/54 passed, 0 skipped**; 10 consecutive runs after the final change with 0 failures (earlier: 8 full-suite runs, and `SecureSessionTests` 10 runs, 0 failures). Covers: compact-encoding vectors and strict rejection; fixtures regenerated from the pinned oracle and byte-identical opener/responder frames (including batch decoding); live JS Protomux interop; 100 concurrent channels with per-channel order; simultaneous opens; frame and queue limits; backpressure; cancellation; malformed, oversized and truncated frames; remote channel limit; disposal; 3 MiB streams both ways with flow control; a slow stream reader does not block other channels; abort/end/truncation semantics; credit violations; RPC (typed, errors, busy, cancellation, no replay, violations, in-flight limit); negotiation; channels, streams and RPC over real TLS PQC sessions; contact-record exchange; a session rejected by the dialer ends the responder's multiplexer within 5 s; only `SecureSession` can be multiplexed; a plaintext JS Protomux peer is refused by the secure listener |
+| All other test projects, win-x64 (`dotnet test --project tests/<name> -c Release --no-build`) | Cryptography 25 (3 skipped), HyperDHT.Native 16 (14 skipped), HyperDHT 32 (23 skipped), Identity 78, Architecture 4, Discovery 19, NatProbe 30 (2 skipped), Security 40 (7 skipped), Swarm 15, TestHarness 17 (3 skipped): **0 failed**; skips are native/OpenSSL tests by design on this machine |
+| WSL Ubuntu linux-x64, `ITNET_REQUIRE_NATIVE=1 ITNET_REQUIRE_INTEROP=1 dotnet test --project tests/IT.HyperDHT.Tests` | **32/32 passed, 0 skipped** (after the `SwarmPeer` change) |
+| WSL linux-x64, `ITNET_REQUIRE_INTEROP=1` Multiplexing, Swarm and Architecture tests | 54/54, 15/15, 4/4 passed, 0 skipped |
+| WSL linux-x64, `ITNET_REQUIRE_NATIVE=1 dotnet test --project tests/IT.Network.TestHarness.Tests` | **17/17 passed, 3 consecutive runs**. The native swarm test now exchanges chat messages both ways over the multiplexed chat channel and sends a 3 MiB stream whose SHA-256 matches on both sides. The first attempt failed: the harness sender disposed the stream right after ending writes, which aborts by design; the sender now waits for the receiver's end |
+| CI run 49440036373 (`b3ab82e`) | Managed jobs failed: `Cancellation_stops_waiting_operations_without_breaking_the_multiplexer` assumed the listener always skips a canceled open, but on CI the request was dequeued before its close arrived. The library behaves as documented (an already-dequeued request becomes a channel the peer closes); the test was fixed in b7a3f55. Native and AOT jobs passed |
+| CI run 49442552420 (`b7a3f55`) | **All required jobs passed**: managed ubuntu-24.04 x64/arm64 and windows-2025 (including the Multiplexing step with `ITNET_REQUIRE_INTEROP=1` and the pinned protomux oracle), native linux-x64 and win-x64, NativeAOT linux-x64, linux-arm64, win-x64 and osx-arm64. macos-15 managed (non-blocking) failed in the Phase 5 test `Simultaneous_dials_converge_on_the_same_single_connection`: it asserted while each side still held its own outgoing connection, before the inbound handshake completed and the lower-peer-ID rule replaced one. The test now waits for both sides to hold the same connection (5 local runs, 0 failures); the swarm logic is unchanged |
+
+### Known limitations (not hidden)
+- **Head-of-line backpressure on raw channels.** A full channel receive queue stops reading the whole session (bounded memory, no message loss). `MuxStream` credit avoids this for streams; raw channel users must keep reading or use streams.
+- A request already dequeued by `AcceptRequestAsync` is the application's responsibility until accepted or rejected; listener disposal rejects only requests still queued.
+- If a paired open carries an oversized handshake, it is rejected, but the local outgoing channel stays `Opening` until the peer answers or the open is canceled.
+- RPC is not protomux-rpc wire-compatible; Protomux compatibility is claimed for framing, control messages and channel message layout only.
+- No delegation exchange or tier-2 rekey (deferred in Phase 4).
+
+### Phase 6 gate assessment
+| Gate requirement | Status | Evidence |
+|---|---|---|
+| Pinned Protomux raw fixture interop | Met | Fixtures from protomux 3.13.1, byte-identical frames both roles, live JS peer (win-x64, linux-x64; CI) |
+| Concurrent channels and large streams | Met | 100 concurrent channels; 3 MiB streams both ways; harness 3 MiB transfer over native HyperDHT with PQC |
+| Cancellation, malformed frames, bounded queues and backpressure | Met | Multiplexer, stream and RPC tests above |
+| Legacy rejection | Met | SecureSession-only constructor (reflection test); plaintext JS Protomux peer refused by the secure listener |
+
+**Gate: implemented and tested; awaiting owner decisions** on the new wire formats and defaults. Phase 7 does not start until they are answered.
+
+### Owner questions
+1. Freeze the Protomux-compatible framing and control layout as implemented (uint24-LE frames, Protomux 3.13.1 control messages)?
+2. Freeze negotiation handshake v1, stream protocol v1 (window, credit, end, abort) and RPC v1 as specified above?
+3. Freeze contact-record serving v1 ("it.network/contact-record", method "get", not-found 256)?
+4. Approve the proposed defaults listed above?
+5. Accept head-of-line backpressure for raw channels (streams use credit), or require per-channel credit for all channels?
+6. Approve the `SwarmPeer.Session` (`SecureSession`) public API addition?
