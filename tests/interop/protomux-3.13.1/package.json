@@ -1,0 +1,12 @@
+{
+  "name": "itnet-interop-protomux-3-13-1",
+  "private": true,
+  "description": "Test-only JS Protomux oracle for IT.Network.Multiplexing interoperability tests. Not shipped.",
+  "license": "MIT",
+  "dependencies": {
+    "b4a": "1.9.1",
+    "compact-encoding": "3.7.1",
+    "protomux": "3.13.1",
+    "streamx": "2.28.1"
+  }
+}
