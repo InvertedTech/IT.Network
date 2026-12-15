@@ -6,7 +6,7 @@
 | 2 Raw HyperDHT transport | **Gate passed** (owner acceptance 2026-12-14) | See Phase 2 gate assessment below |
 | 3 Cryptography and identity | **Gate passed** (2026-12-15; increments 1–7 including BIP-39 recovery; linux-x64 AOT verified) | See Phase 3 gate assessment below |
 | 4 Secure sessions | **Gate passed** (2026-12-14): protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey. Increments 1–2 implemented (BC provider, KeyUpdate rekey, admission limits, OpenSSL interop, BC review, harness). Owner-approved deferrals: tier-2 rekey (to migration/resumption) and delegation exchange | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
-| 5 Discovery and swarms | **Implemented; gate pending owner decisions** (2026-12-15): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
+| 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
 | 6–8 | Pending | None |
 
 ## Open gates
@@ -18,7 +18,7 @@
 - Supported runtime matrix. (Rekey thresholds accepted 2026-12-14: KeyUpdate after 15 minutes or 1 GiB.)
 - Package names, publishing credentials and original code license (repo currently contains an AGPL-3.0 LICENSE).
 - Identity disclosure policy not separately approved; no additional concealment features.
-- Phase 5 gate: six owner questions (record/topic format freeze, mDNS scope, record serving, unpinned connect API, swarm defaults, TLS 1.3 transient admission). See Phase 5.
+- Carried forward from Phase 5 (owner decisions 2026-12-14): LAN multicast (mDNS) discovery is a later item; serving signed contact records over the network moves to Phase 6 (multiplexed sessions); the TLS 1.3 transient responder admission is accepted, and the Phase 6 mux read loop must read every session so rejected sessions close promptly.
 
 For each phase record date, commit, commands, platform, passed/failed/skipped tests, blockers, decisions requiring approval and next action.
 
@@ -1065,15 +1065,15 @@ Started on the owner instruction "finish all of phase 4 if you can, unless you n
 
 ## Phase 5: Discovery and swarms
 
-All formats and defaults below are **proposals, not frozen** until the owner approves them (see "Owner questions").
+Owner decisions 2026-12-14 (see "Owner decisions" below): contact record v1 and topic derivation v1 are **frozen**; the swarm defaults, `ConnectToAnyPeerAsync` and the deferrals are approved.
 
 ### Work completed (2026-12-15; commits 3ae0144, 2d48c89, 657a768, 4caee0b, 628fdf5, bd78efe)
 | Item | Result |
 |---|---|
 | Contracts (`IT.Network.Abstractions`) | `DiscoveryTopic` (32 bytes), `TransportAddress` (scheme plus opaque value, bounded), `IPeerTransport` (listen/accept/connect/announce/unannounce/lookup) and `TransportConnection` |
-| Signed contact records (`IT.Identity.ContactRecord`, proposal v1) | `"ITNETCON"`, version 1, ML-DSA-87 public key, u64 sequence, issued/expires (Unix ms), at most 16 addresses, signature under a dedicated `SigningDomain.ContactRecord`. Lifetime at most 30 days. Strict canonical decode; the signature, peer-ID binding, expiry and clock skew are verified. Each record is about 7.3 KB, too large for a DHT record (docs/04) |
+| Signed contact records (`IT.Identity.ContactRecord`, v1 frozen) | `"ITNETCON"`, version 1, ML-DSA-87 public key, u64 sequence, issued/expires (Unix seconds), at most 16 addresses, signature under a dedicated `SigningDomain.ContactRecord`. Lifetime at most 30 days. Strict canonical decode; the signature, peer-ID binding, expiry and clock skew are verified. Each record is about 7.3 KB, too large for a DHT record (docs/04) |
 | `ContactRecordStore` (local cache) | Bounded. Rejects forged, expired, wrong-peer, stale (lower or equal sequence) and conflicting (same sequence, different content) records. It keeps sequence high-water marks after removal or eviction, so a removed record cannot be rolled back |
-| Topic derivation (`DiscoveryTopics`, proposal v1) | public(name) = SHA-512("IT.Network public topic v1" ‖ 0x00 ‖ UTF-8 name)[..32]; private(secret 32–1024 bytes) = HKDF-SHA512(ikm = secret, salt = empty, info = "IT.Network private topic v1", 32); peer(peerId) = SHA-512("IT.Network peer topic v1" ‖ 0x00 ‖ peer ID text)[..32]. Vectors were computed independently in Python: `docs/evidence/phase5-topic-vectors.md` |
+| Topic derivation (`DiscoveryTopics`, v1 frozen) | public(name) = SHA-512("IT.Network public topic v1" ‖ 0x00 ‖ UTF-8 name)[..32]; private(secret 32–1024 bytes) = HKDF-SHA512(ikm = secret, salt = empty, info = "IT.Network private topic v1", 32); peer(peerId) = SHA-512("IT.Network peer topic v1" ‖ 0x00 ‖ peer ID text)[..32]. Vectors were computed independently in Python: `docs/evidence/phase5-topic-vectors.md` |
 | Resolvers (`IT.Network.Discovery`) | `IPeerResolver`: `ContactRecordPeerResolver` (local cache), `DhtPeerResolver` (peer topic lookup; returns unverified candidates), `CompositePeerResolver`. Discovery is not authentication: every candidate is pinned by the PQC handshake |
 | Unpinned PQC connect (`ISecureSessionProvider.ConnectToAnyPeerAsync`) | Used for topic peers whose identity is not known beforehand. The handshake is still mutual ML-DSA-87 with hybrid `SecP384r1MLKEM1024`, and the trust provider decides. The local certificate is disclosed to whoever answers |
 | `PeerSwarm` (`IT.Network.Swarm`, managed C#) | Join/leave/refresh. Client, Server or Both mode per topic. Multiple topics share connections. One admitted connection per identity: on a race, both sides keep the connection initiated by the lower peer ID. Exponential backoff with jitter. Limits on peers, dials, pending dials and inbound handshakes. Ban and allow lists. `ISwarmPeerPolicy` selection/reputation hooks. A same-identity address is blocked as self. `ConnectToPeerAsync` connects via resolvers, pinned. `AnnounceSelfAsync` announces the peer topic |
@@ -1081,7 +1081,7 @@ All formats and defaults below are **proposals, not frozen** until the owner app
 | Harness | Swarm section: start the swarm with the loaded identity and its own HyperDHT transport key; join/leave public or private topics (generate a secret); announce and connect by peer ID; admitted-peer list labelled `[PQC]` with group, signature scheme and cipher; send and disconnect. Secrets are never logged. The swarm stops before its node |
 | JS oracle | `tests/interop/hyperswarm-4.17.2` (pinned, `package-lock.json`, resolves hyperdht 6.37.0), `tests/interop/swarm-oracle.js`. Node.js is a test oracle only. CI installs `hyperswarm-*` with `npm ci --ignore-scripts` |
 
-### Swarm defaults (proposals)
+### Swarm defaults (approved 2026-12-14)
 `MaxPeers` 64, `MaxConcurrentDials` 8, `MaxPendingDials` 64, `MaxConcurrentInboundHandshakes` 16, `DialTimeout` 30 s, `RefreshInterval` 5 min (HyperDHT announcements expire after about 20 min), backoff 1 s doubling to 5 min, jitter 0.25 (jitter only shortens the delay), `MaxTrackedAddresses` 4096, `MaxLookupResults` 256. Leaving a topic keeps existing connections. Inbound peers carry no topic.
 
 ### Commands and results
@@ -1110,14 +1110,23 @@ All formats and defaults below are **proposals, not frozen** until the owner app
 |---|---|---|
 | Public discovery | Met | In-memory and native (WSL) tests; harness |
 | Private discovery | Met | HKDF-derived topics with vectors; secret-mismatch tests (in-memory and native) |
-| Local discovery | **Met as loopback/LAN DHT plus local record cache; mDNS not implemented** | Owner question 2 |
+| Local discovery | Met as a loopback/LAN DHT plus the local record cache (owner decision 2026-12-14); mDNS deferred | Owner decision 2 |
 | Secret mismatch, stale/forged records, duplicate peers, backoff tests | Met | Discovery, Identity and Swarm test suites above |
 | Raw JS discovery interop | Met (linux-x64 WSL and CI; win-x64 CI) | Hyperswarm 4.17.2 in both directions, raw lookup and connect; never admitted |
 | High-level peers require PQC | Met | Every admission completes the mutual ML-DSA-87 / `SecP384r1MLKEM1024` session; legacy and raw peers are rejected (tests) |
 
-**Gate: pending owner decisions** on the questions below. No mandatory PQC or license requirement was waived.
+**Gate: passed (2026-12-14)** with the owner decisions below. No mandatory PQC or license requirement was waived.
 
-### Owner questions
+### Owner decisions (2026-12-14)
+All six recommendations were accepted:
+1. Contact record v1 and topic derivation v1: **frozen**.
+2. Local discovery: a loopback/LAN DHT plus the local record cache satisfies the gate; LAN multicast (mDNS) is deferred to a later phase.
+3. Serving signed records over the network: deferred to Phase 6 (multiplexed sessions).
+4. `ConnectToAnyPeerAsync` (unpinned PQC connect; the local certificate is disclosed to the responder): approved.
+5. Swarm defaults and backoff as listed above: approved.
+6. TLS 1.3 transient responder admission: accepted. Sessions close on read, and the Phase 6 mux read loop must read every session; trust stays out of the certificate callback.
+
+### Owner questions (as asked)
 1. Freeze contact record v1 and topic derivation v1 as specified above?
 2. Local discovery: accept a loopback/LAN DHT plus the local cache for this gate, or require LAN multicast (mDNS) in Phase 5?
 3. Defer serving signed records over the network to Phase 6 (multiplexed sessions)?

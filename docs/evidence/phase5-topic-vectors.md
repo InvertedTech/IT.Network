@@ -1,6 +1,6 @@
 # Phase 5 discovery topic vectors
 
-Status: **proposal v1, not frozen** (see docs/STATUS.md, Phase 5 owner questions).
+Status: **v1, frozen** (owner decision 2026-12-14; see docs/STATUS.md, Phase 5).
 
 Derivations (`src/IT.Network.Discovery/DiscoveryTopics.cs`; labels ASCII, names UTF-8):
 

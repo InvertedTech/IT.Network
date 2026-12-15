@@ -10,7 +10,7 @@ namespace IT.Network.Discovery;
 /// announce and query, and the IP addresses involved. Private topics hide the secret, not the fact that a topic is used.
 /// </summary>
 /// <remarks>
-/// <para><b>Proposal v1, not frozen.</b> Derivations (labels are ASCII, names UTF-8):</para>
+/// <para><b>v1, frozen (owner 2026-12-14).</b> Derivations (labels are ASCII, names UTF-8):</para>
 /// <code>
 /// public(name)    = SHA-512("IT.Network public topic v1" || 0x00 || name)[0..32]
 /// private(secret) = HKDF-SHA-512(ikm = secret, salt = empty, info = "IT.Network private topic v1", length = 32)

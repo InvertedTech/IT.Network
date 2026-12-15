@@ -85,7 +85,7 @@ public enum ContactRecordStatus
 /// (keep the highest <see cref="Sequence"/> seen per identity).
 /// </summary>
 /// <remarks>
-/// <para><b>Proposal v1, not frozen.</b> Layout (integers big-endian, times in Unix seconds):</para>
+/// <para><b>v1, frozen (owner 2026-12-14).</b> Layout (integers big-endian, times in Unix seconds):</para>
 /// <code>
 /// "ITNETCON" | u8 version=1 | identityKey | u64 sequence | i64 issuedAt | i64 expiresAt
 /// | u8 count(1..16) | count * (u8 len(scheme) | scheme | u16 len(address) | address)
