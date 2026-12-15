@@ -7,7 +7,7 @@
 | 3 Cryptography and identity | **Gate passed** (2026-12-15; increments 1–7 including BIP-39 recovery; linux-x64 AOT verified) | See Phase 3 gate assessment below |
 | 4 Secure sessions | **Gate passed** (2026-12-14): protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey. Increments 1–2 implemented (BC provider, KeyUpdate rekey, admission limits, OpenSSL interop, BC review, harness). Owner-approved deferrals: tier-2 rekey (to migration/resumption) and delegation exchange | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
-| 6 Multiplexing | **Gate assessed, awaiting owner decisions** (2026-12-15): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. New wire formats and defaults are proposals, not frozen | See Phase 6 below |
+| 6 Multiplexing | **Gate assessed, awaiting owner decisions** (2026-12-15; CI run 49444574594): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. New wire formats and defaults are proposals, not frozen | See Phase 6 below |
 | 7–8 | Pending | None |
 
 ## Open gates
@@ -1140,7 +1140,7 @@ All six recommendations were accepted:
 
 ## Phase 6: Multiplexing
 
-### Work completed (2026-12-15; commits 2d335a9, f8ec9ee, 774cea5, c0ebd4c, b3ab82e, b7a3f55)
+### Work completed (2026-12-15; commits 2d335a9, f8ec9ee, 774cea5, c0ebd4c, b3ab82e, b7a3f55, 42dabaf, 7b54dfb)
 | Item | Result |
 |---|---|
 | Framing and Protomux wire (`IT.Network.Multiplexing`) | Each Protomux message is a uint24-LE length-prefixed frame (as secret-stream frames it), empty frames ignored, bounded by `MaxFrameBytes`. Channel 0 control messages follow Protomux 3.13.1: 0 batch (decoded, never sent), 1 open (uint local id, string protocol, optional buffer id, raw handshake), 2 reject (uint id), 3 close (uint id). Channel messages are uint id, uint type, raw payload. Compact encoding is strict: canonical integers only, valid UTF-8, bounded strings |
@@ -1169,6 +1169,7 @@ All six recommendations were accepted:
 | CI run 49440036373 (`b3ab82e`) | Managed jobs failed: `Cancellation_stops_waiting_operations_without_breaking_the_multiplexer` assumed the listener always skips a canceled open, but on CI the request was dequeued before its close arrived. The library behaves as documented (an already-dequeued request becomes a channel the peer closes); the test was fixed in b7a3f55. Native and AOT jobs passed |
 | CI run 49442552420 (`b7a3f55`) | **All required jobs passed**: managed ubuntu-24.04 x64/arm64 and windows-2025 (including the Multiplexing step with `ITNET_REQUIRE_INTEROP=1` and the pinned protomux oracle), native linux-x64 and win-x64, NativeAOT linux-x64, linux-arm64, win-x64 and osx-arm64. macos-15 managed (non-blocking) failed in the Phase 5 test `Simultaneous_dials_converge_on_the_same_single_connection`: it asserted while each side still held its own outgoing connection, before the inbound handshake completed and the lower-peer-ID rule replaced one. The test now waits for both sides to hold the same connection (5 local runs, 0 failures); the swarm logic is unchanged |
 | CI run 49443532311 (`42dabaf`) | Native win-x64 failed in the harness swarm test: `PeerSwarm.Peers` lists a peer just before the harness's `PeerConnected` handler registers its multiplexer, and the test sent in that window ("The peer is not connected"). `SwarmSession.Peers` now lists only multiplexed peers. WSL linux-x64 `ITNET_REQUIRE_NATIVE=1` harness tests: **17/17, 5 consecutive runs**. All other required jobs passed |
+| CI run 49444574594 (`7b54dfb`), all 10 jobs | **Success**, including macos-15 managed and osx-arm64 AOT (non-blocking): managed ubuntu-24.04 x64/arm64, windows-2025 and macos-15 (Multiplexing with the protomux oracle required), native linux-x64 and win-x64 (native, interop, harness), NativeAOT on four RIDs |
 
 ### Known limitations (not hidden)
 - **Head-of-line backpressure on raw channels.** A full channel receive queue stops reading the whole session (bounded memory, no message loss). `MuxStream` credit avoids this for streams; raw channel users must keep reading or use streams.
