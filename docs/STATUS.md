@@ -1342,3 +1342,21 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
   - `native/verify-linux.sh`: exit 0, 106 exports, native tests 16/16. The ABI probe and `AbiLayoutTests` now cover both relay structs.
   - Bindings regenerated (3 structs, 6 functions), with no other drift.
 - **Not verified locally:** the Windows clang-cl build, because Visual Studio is not installed on this machine. CI builds it.
+
+#### 7.4: Managed relay bindings
+
+- **CI for ee297ba (run 49671965440).** The Windows clang-cl build of `ffi_relay.cpp` compiled and linked: 106 `hyperdht_*` exports and no foreign exports. The job then failed because `native/build-windows.ps1` still hard-coded 100 expected exports. The script now counts the `HYPERDHT_API` declarations in `hyperdht.h` (106), so adding a function no longer needs a second edit. Every other job passed (macOS jobs were still queued).
+- **`IT.HyperDHT` API:**
+  - `HyperDhtNode.StartRelayAsync(keyPair, HyperDhtRelayOptions?, ct)` returns a `HyperDhtRelay`, which provides `PublicKey`, `Completion`, `GetStatisticsAsync` and `DisposeAsync`.
+  - `HyperDhtRelayOptions` mirrors the native limits and defaults. Options are validated before any native call.
+  - `HyperDhtRelayStatistics` exposes every counter, including `Saturated`.
+  - The relay's server firewall calls `hyperdht_relay_check`, so banned or over-limit keys are refused at the handshake. Accepted connections go to `hyperdht_relay_accept`. Refusals are logged at Debug with an 8-hex key prefix only.
+  - Shutdown order: disposal closes the relay and its server. On node teardown the relay closes before `hyperdht_destroy`, which owns the server.
+  - `HyperDhtConnectOptions.RelayThrough`/`RelayKeepAlive` and `HyperDhtServerOptions.Holepunch`/`RelayThrough`/`RelayKeepAlive` are validated: the key must be 32 bytes and the keep-alive positive. The server keep-alive defaults to the native 5 s.
+- **Tests** (`tests/IT.HyperDHT.Tests/RelayTests.cs`, loopback testnet):
+  - With holepunching disabled on the server and fast-open and local paths disabled on the client, a 256 KiB transfer through the relay is byte-exact. Client relay successes = 1, relay `PairsTotal` = 1, `ActivePairs` = 1, `BytesRelayed` >= payload, not saturated. Disposal with a live pair completes, and later statistics calls throw `ObjectDisposedException`.
+  - The relay completes when its node is disposed.
+  - Invalid relay, connect and server options are rejected.
+- **Commands:**
+  - Windows `dotnet build IT.Network.slnx -c Release`: 0 warnings, 0 errors. The relay tests skip on Windows because no native assets are present locally (expected).
+  - WSL `native/verify-linux.sh` with `ITNET_REQUIRE_NATIVE=1`: exit 0, all suites pass, and the 3 relay tests ran and passed. The only skips are the JS-oracle and platform-provider tests, as before.

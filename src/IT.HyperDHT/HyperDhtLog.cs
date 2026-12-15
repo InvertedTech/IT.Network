@@ -32,6 +32,11 @@ internal static partial class HyperDhtLog
     [LoggerMessage(EventId = 8, Level = LogLevel.Warning, Message = "Server close failed.")]
     public static partial void ServerCloseFailed(ILogger logger, Exception exception);
 
+    [LoggerMessage(EventId = 9, Level = LogLevel.Debug, Message = "Relay refused a session from {PublicKeyPrefix} (native {Code}).")]
+    public static partial void RelaySessionRefused(ILogger logger, string publicKeyPrefix, int code);
+
+    [LoggerMessage(EventId = 10, Level = LogLevel.Information, Message = "Relay listening as {PublicKeyPrefix}.")]
+    public static partial void RelayListening(ILogger logger, string publicKeyPrefix);
     public static string KeyPrefix(ReadOnlySpan<byte> publicKey) =>
         Convert.ToHexStringLower(publicKey[..Math.Min(4, publicKey.Length)]);
 }

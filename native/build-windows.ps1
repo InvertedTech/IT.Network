@@ -95,7 +95,10 @@ Write-Host "hyperdht.dll dependencies: $($deps -join ', ')"
 Write-Host "hyperdht_* exports: $hyperdhtExports; uv_/sodium_/crypto_ exports (must be 0): $foreignExports"
 if ($deps -notcontains 'uv.dll') { throw 'hyperdht.dll does not import the shared uv.dll.' }
 if ($deps | Where-Object { $_ -match 'sodium' }) { throw 'hyperdht.dll must not depend on a shared libsodium.' }
-if ($hyperdhtExports -ne 100 -or $foreignExports -ne 0) { throw 'Unexpected hyperdht.dll export table.' }
+# Every HYPERDHT_API declaration in the public header must be exported, and nothing else.
+$header = Join-Path $PSScriptRoot 'hyperdht-cpp/include/hyperdht/hyperdht.h'
+$expectedExports = @(Select-String -Path $header -Pattern '^\s*HYPERDHT_API\b').Count
+if ($expectedExports -lt 1 -or $hyperdhtExports -ne $expectedExports -or $foreignExports -ne 0) { throw "Unexpected hyperdht.dll export table (expected $expectedExports hyperdht_* exports)." }
 Write-Host 'libuv 1.51.x (shared), libsodium 1.0.22 (static)'
 Get-ChildItem $OutputDir | Format-Table Name, Length
 

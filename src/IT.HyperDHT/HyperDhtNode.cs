@@ -259,6 +259,7 @@ public sealed class HyperDhtNode : IAsyncDisposable
     public async Task<HyperDhtStream> ConnectAsync(ReadOnlyMemory<byte> remotePublicKey, HyperDhtConnectOptions? options = null, CancellationToken cancellationToken = default)
     {
         RequireKey(remotePublicKey.Span, nameof(remotePublicKey));
+        options?.Validate();
         var key = remotePublicKey.ToArray();
         var operation = await StartConnectAsync(key, options, cancellationToken).ConfigureAwait(false);
 
@@ -300,7 +301,7 @@ public sealed class HyperDhtNode : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(keyPair);
         options ??= new HyperDhtServerOptions();
-        ArgumentOutOfRangeException.ThrowIfLessThan(options.AcceptBacklog, 1, nameof(options));
+        options.Validate();
         var core = await StartServerAsync(keyPair, options, cancellationToken).ConfigureAwait(false);
         var server = new HyperDhtServer(core);
         try
@@ -315,6 +316,34 @@ public sealed class HyperDhtNode : IAsyncDisposable
 
         HyperDhtLog.Listening(Logger, HyperDhtLog.KeyPrefix(core.PublicKey));
         return server;
+    }
+
+    /// <summary>
+    /// Starts a blind-relay node under <paramref name="keyPair"/>: it announces the key, accepts connections from peers
+    /// that name it as their relay and pairs them. Waits until it is listening.
+    /// </summary>
+    /// <param name="keyPair">The relay key pair. Its secret is copied into native memory only during the call.</param>
+    /// <param name="options">Relay limits, or <see langword="null"/> for the defaults.</param>
+    /// <param name="cancellationToken">Cancels the start; a partly started relay is closed.</param>
+    /// <exception cref="HyperDhtException">The native relay could not start.</exception>
+    public async Task<HyperDhtRelay> StartRelayAsync(HyperDhtKeyPair keyPair, HyperDhtRelayOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(keyPair);
+        var nativeOptions = (options ?? new HyperDhtRelayOptions()).ToNative();
+        var core = await StartRelayCoreAsync(keyPair, nativeOptions, cancellationToken).ConfigureAwait(false);
+        var relay = new HyperDhtRelay(core);
+        try
+        {
+            await core.Listening.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await relay.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        HyperDhtLog.RelayListening(Logger, HyperDhtLog.KeyPrefix(core.PublicKey));
+        return relay;
     }
 
     /// <summary>Finds the announcement of the peer with <paramref name="publicKey"/> (the record a server publishes).</summary>
@@ -634,6 +663,7 @@ public sealed class HyperDhtNode : IAsyncDisposable
     private unsafe ConnectOperation StartConnect(hyperdht_s* dht, byte[] remotePublicKey, HyperDhtConnectOptions? options)
     {
         hyperdht_keypair_t keyPair = default;
+        var relayKey = options?.RelayThrough?.ToArray();
         try
         {
             hyperdht_connect_opts_t nativeOptions;
@@ -652,7 +682,14 @@ public sealed class HyperDhtNode : IAsyncDisposable
             var operation = new ConnectOperation(this);
             int rc;
             fixed (byte* key = remotePublicKey)
+            fixed (byte* relay = relayKey)
             {
+                if (relay is not null)
+                {
+                    nativeOptions.relay_through = relay;
+                    nativeOptions.relay_keep_alive_ms = (ulong)(options!.RelayKeepAlive?.TotalMilliseconds ?? 0);
+                }
+
                 rc = HyperDhtNative.hyperdht_connect_ex(dht, key, &nativeOptions, &ConnectOperation.OnConnect, operation.UserData);
             }
 
@@ -738,6 +775,9 @@ public sealed class HyperDhtNode : IAsyncDisposable
 
     private unsafe Task<ServerCore> StartServerAsync(HyperDhtKeyPair keyPair, HyperDhtServerOptions options, CancellationToken cancellationToken) =>
         RunAsync((node, dht) => ServerCore.Start(node, dht, keyPair, options), cancellationToken);
+
+    private unsafe Task<RelayCore> StartRelayCoreAsync(HyperDhtKeyPair keyPair, hyperdht_relay_opts_t options, CancellationToken cancellationToken) =>
+        RunAsync((node, dht) => RelayCore.Start(node, dht, keyPair, options), cancellationToken);
 
     private void RequestCancel(QueryOperation operation)
     {

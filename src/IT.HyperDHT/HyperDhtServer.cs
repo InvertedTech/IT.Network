@@ -51,6 +51,21 @@ internal sealed class ServerCore : NativeOperation
                 HyperDhtNative.hyperdht_server_set_firewall(server, &OnFirewall, core.UserData);
             }
 
+            if (!options.Holepunch)
+            {
+                HyperDhtNative.hyperdht_server_set_holepunch_enabled(server, 0);
+            }
+
+            if (options.RelayThrough is { } relayThrough)
+            {
+                // The native default for the relay keep-alive is 5 s; 0 would disable it on the server.
+                var keepAlive = (ulong)(options.RelayKeepAlive?.TotalMilliseconds ?? 5000);
+                fixed (byte* relay = relayThrough.Span)
+                {
+                    HyperDhtNative.hyperdht_server_set_relay_through(server, relay, keepAlive);
+                }
+            }
+
             HyperDhtNative.hyperdht_server_on_listening(server, &OnListening, core.UserData);
             var rc = HyperDhtNative.hyperdht_server_listen(server, &nativeKeyPair, &OnConnection, core.UserData);
             if (rc != 0)

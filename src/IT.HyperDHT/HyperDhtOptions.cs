@@ -89,6 +89,21 @@ public sealed class HyperDhtConnectOptions
 
     /// <summary>Try the server's advertised LAN addresses before holepunching (native default: enabled).</summary>
     public bool LocalConnection { get; set; } = true;
+
+    /// <summary>
+    /// The 32-byte public key of a blind-relay node (see <see cref="HyperDhtNode.StartRelayAsync"/>), or
+    /// <see langword="null"/> for none. The relay is offered to the server and used when no direct path is available.
+    /// The encrypted stream runs end to end through the relay, which only forwards packets.
+    /// </summary>
+    public ReadOnlyMemory<byte>? RelayThrough { get; set; }
+
+    /// <summary>The keep-alive interval of the relay session, or <see langword="null"/> for the native default (5 s).</summary>
+    public TimeSpan? RelayKeepAlive { get; set; }
+
+    internal void Validate()
+    {
+        HyperDhtRelayOptions.ValidateRelay(RelayThrough, RelayKeepAlive, nameof(RelayThrough));
+    }
 }
 
 /// <summary>An incoming connection attempt presented to <see cref="HyperDhtServerOptions.Firewall"/>.</summary>
@@ -110,4 +125,24 @@ public sealed class HyperDhtServerOptions
     /// native loop thread, so it must be fast and must not block. An exception rejects the connection.
     /// </summary>
     public Func<HyperDhtFirewallRequest, bool>? Firewall { get; set; }
+
+    /// <summary>
+    /// Allow holepunching for incoming connections. Defaults to <see langword="true"/>. With holepunching disabled, peers
+    /// that cannot connect directly must pair through <see cref="RelayThrough"/>.
+    /// </summary>
+    public bool Holepunch { get; set; } = true;
+
+    /// <summary>
+    /// The 32-byte public key of a blind-relay node offered to connecting peers, or <see langword="null"/> for none.
+    /// </summary>
+    public ReadOnlyMemory<byte>? RelayThrough { get; set; }
+
+    /// <summary>The keep-alive interval of the relay session, or <see langword="null"/> for the native default (5 s).</summary>
+    public TimeSpan? RelayKeepAlive { get; set; }
+
+    internal void Validate()
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(AcceptBacklog, 1, nameof(AcceptBacklog));
+        HyperDhtRelayOptions.ValidateRelay(RelayThrough, RelayKeepAlive, nameof(RelayThrough));
+    }
 }
