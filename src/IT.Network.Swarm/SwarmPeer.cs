@@ -68,7 +68,8 @@ public sealed class SwarmPeer : IAsyncDisposable
 
     /// <summary>
     /// The secure session, for layering protocols that require one (for example a multiplexer). It is the same object as
-    /// <see cref="Stream"/>: use only one of them, and the swarm still observes the end of the connection through it.
+    /// <see cref="Stream"/>. Either read and write the session directly or layer a multiplexer over it, never both: a
+    /// multiplexer owns every byte of the session. The swarm still observes the end of the connection through it.
     /// </summary>
     public SecureSession Session { get; }
 

@@ -17,13 +17,16 @@ internal enum ChannelState
 /// <summary>
 /// A Protomux channel on a <see cref="Multiplexer"/>: an ordered, reliable message stream between two peers identified
 /// by a protocol name and optional channel identifier. Messages carry a numeric type. Sends wait when the multiplexer's
-/// send queue is full; received messages are buffered up to the configured bounds, after which the multiplexer stops
-/// reading the session until this channel is drained. Use <see cref="MuxStream"/> for flow-controlled byte streams.
+/// send queue is full. Received messages are buffered up to <see cref="MultiplexerOptions.ChannelReceiveBufferBytes"/>
+/// and <see cref="MultiplexerOptions.ChannelReceiveBufferMessages"/>; if the application does not keep up, the channel is
+/// closed (<see cref="ChannelCloseReason.ReceiveBufferOverflow"/>) and the rest of the session keeps flowing. Use
+/// <see cref="MuxStream"/> for flow-controlled byte streams.
 /// </summary>
 public sealed class MuxChannel : IAsyncDisposable
 {
     private readonly TaskCompletionSource _opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<ChannelCloseReason> _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private volatile bool _waitWhenFull;
 
     internal MuxChannel(Multiplexer multiplexer, string protocol, byte[]? id, ChannelState state)
     {
@@ -71,6 +74,16 @@ public sealed class MuxChannel : IAsyncDisposable
     internal int RemoteId { get; set; }
 
     internal ReceiveQueue Queue { get; }
+
+    /// <summary>
+    /// True for stream and RPC channels: their pumps drain the queue eagerly and enforce credit or in-flight bounds, so a
+    /// full queue pauses the read loop briefly instead of closing the channel.
+    /// </summary>
+    internal bool WaitWhenFull
+    {
+        get => _waitWhenFull;
+        set => _waitWhenFull = value;
+    }
 
     internal Task Opened => _opened.Task;
 
@@ -157,7 +170,9 @@ public sealed class IncomingChannelRequest
 
     /// <summary>Accepts the request and opens the channel with <paramref name="handshake"/>.</summary>
     /// <exception cref="MultiplexerException">The request was already answered, closed by the peer, or a limit was exceeded.</exception>
-    public MuxChannel Accept(ReadOnlyMemory<byte> handshake = default) => Channel.Multiplexer.Accept(Channel, handshake);
+    public MuxChannel Accept(ReadOnlyMemory<byte> handshake = default) => Channel.Multiplexer.Accept(Channel, handshake, waitWhenFull: false);
+
+    internal MuxChannel Accept(ReadOnlyMemory<byte> handshake, bool waitWhenFull) => Channel.Multiplexer.Accept(Channel, handshake, waitWhenFull);
 
     /// <summary>Rejects the request. Does nothing if it was already answered.</summary>
     public void Reject() => Channel.Multiplexer.CloseChannel(Channel);

@@ -86,7 +86,8 @@ public sealed class MultiplexerTests
     [Fact]
     public async Task Many_concurrent_channels_keep_per_channel_order()
     {
-        var (a, b) = CreatePair(null, new MultiplexerOptions { MaxPendingIncomingChannels = 128 });
+        // The opener keeps the default 64 remote channels: the peer's answering opens do not count against it.
+        var (a, b) = CreatePair(null, new MultiplexerOptions { MaxPendingIncomingChannels = 128, MaxRemoteChannels = 128 });
         await using var _ = a;
         await using var __ = b;
         using var listener = b.Listen("echo");
@@ -149,34 +150,92 @@ public sealed class MultiplexerTests
     }
 
     [Fact]
-    public async Task A_full_receive_queue_applies_backpressure_to_the_sender()
+    public async Task An_overflowing_plain_channel_is_closed_and_the_session_keeps_flowing()
     {
         var receiver = new MultiplexerOptions { MaxFrameBytes = 4096, ChannelReceiveBufferMessages = 4, ChannelReceiveBufferBytes = 4096 };
-        var sender = new MultiplexerOptions { MaxQueuedSendFrames = 4 };
-        var (a, b) = CreatePair(sender, receiver);
+        var (a, b) = CreatePair(null, receiver);
         await using var _ = a;
         await using var __ = b;
-        var (x, y) = await OpenPairAsync(a, b);
+        var (x, y) = await OpenPairAsync(a, b, "flood");
+        var (x2, y2) = await OpenPairAsync(a, b, "other");
 
-        const int Count = 400;
-        var sending = Task.Run(async () =>
+        for (var i = 0; i < 5; i++)
         {
-            for (var i = 0; i < Count; i++)
-            {
-                await x.SendAsync(0, Payload(1024), Ct);
-            }
-        }, Ct);
+            await x.SendAsync(0, Payload(1024), Ct);
+        }
 
-        // 400 KiB cannot fit in the receive queue, the in-memory pipe and the send queue while nobody reads.
-        await Task.Delay(500, Ct);
-        Assert.False(sending.IsCompleted);
-
-        for (var i = 0; i < Count; i++)
+        Assert.Equal(ChannelCloseReason.ReceiveBufferOverflow, await y.Completion.WithTimeout());
+        Assert.Equal(ChannelCloseReason.Remote, await x.Completion.WithTimeout());
+        for (var i = 0; i < 4; i++)
         {
             await AssertMessage(y, 0, Payload(1024));
         }
 
-        await sending.WithTimeout();
+        var ex = await Assert.ThrowsAsync<MultiplexerException>(() => y.ReceiveAsync(Ct).AsTask());
+        Assert.Equal(MultiplexerError.LimitExceeded, ex.Error);
+
+        await x2.SendAsync(0, Utf8("still flowing"), Ct);
+        await AssertMessage(y2, 0, Utf8("still flowing"));
+        Assert.False(a.Completion.IsCompleted);
+        Assert.False(b.Completion.IsCompleted);
+    }
+
+    [Fact]
+    public async Task A_stream_is_not_closed_when_its_channel_buffer_fills()
+    {
+        var receiver = new MultiplexerOptions { MaxFrameBytes = 4096, ChannelReceiveBufferMessages = 4, ChannelReceiveBufferBytes = 4096 };
+        var (a, b) = CreatePair(null, receiver);
+        await using var _ = a;
+        await using var __ = b;
+        using var listener = b.Listen("s");
+        var accept = MuxStream.AcceptAsync(listener, new MuxStreamOptions { ReceiveWindowBytes = 4096 }, cancellationToken: Ct);
+        await using var writer = await MuxStream.OpenAsync(a, "s", cancellationToken: Ct).WithTimeout();
+        await using var reader = await accept.WithTimeout();
+
+        // Many tiny writes exceed the channel's message bound while the stream window still has credit.
+        const int Writes = 200;
+        for (var i = 0; i < Writes; i++)
+        {
+            await writer.WriteAsync(new[] { (byte)i }, Ct);
+        }
+
+        var received = new byte[Writes];
+        await reader.ReadExactlyAsync(received, Ct).AsTask().WithTimeout();
+        Assert.Equal(Enumerable.Range(0, Writes).Select(i => (byte)i), received);
+        Assert.False(reader.Channel.Completion.IsCompleted);
+    }
+
+    [Fact]
+    public async Task Secure_session_framing_starts_with_the_session_format_version()
+    {
+        var (local, remote) = DuplexStream.CreatePair();
+        var mux = new Multiplexer(local, null, null, ownsStream: true, sessionPreamble: true);
+        await using var _ = mux;
+        using var listener = mux.Listen("p");
+        mux.Start();
+        var version = new byte[1];
+        await remote.ReadExactlyAsync(version, Ct).AsTask().WithTimeout();
+        Assert.Equal(Multiplexer.SessionFormatVersion, version[0]);
+
+        await using var peer = new RawPeer(remote);
+        await remote.WriteAsync(new[] { Multiplexer.SessionFormatVersion }, Ct);
+        await peer.WriteFrameAsync("000101017000");
+        var request = await listener.AcceptRequestAsync(Ct).WithTimeout();
+        Assert.Equal("p", request.Protocol);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task An_unsupported_session_format_version_fails_the_multiplexer(byte version)
+    {
+        var (local, remote) = DuplexStream.CreatePair();
+        var mux = new Multiplexer(local, null, null, ownsStream: true, sessionPreamble: true);
+        await using var _ = mux;
+        mux.Start();
+        await remote.WriteAsync(new[] { version }, Ct);
+        var ex = await Assert.ThrowsAsync<MultiplexerException>(() => mux.Completion.WithTimeout());
+        Assert.Equal(MultiplexerError.ProtocolViolation, ex.Error);
     }
 
     [Fact]
@@ -229,6 +288,17 @@ public sealed class MultiplexerTests
         await a.OpenChannelAsync("p", cancellationToken: Ct).WithTimeout();
         var ex = await Assert.ThrowsAsync<MultiplexerException>(() => a.OpenChannelAsync("p", cancellationToken: Ct).WithTimeout());
         Assert.Equal(MultiplexerError.ChannelRejected, ex.Error);
+
+        // Several opens over the limit in flight at once are each rejected; none is a protocol violation.
+        var opens = Enumerable.Range(0, 3).Select(i => a.OpenChannelAsync("p", Utf8($"x{i}"), cancellationToken: Ct)).ToArray();
+        foreach (var open in opens)
+        {
+            ex = await Assert.ThrowsAsync<MultiplexerException>(() => open.WithTimeout());
+            Assert.Equal(MultiplexerError.ChannelRejected, ex.Error);
+        }
+
+        Assert.False(a.Completion.IsCompleted);
+        Assert.False(b.Completion.IsCompleted);
     }
 
     [Fact]

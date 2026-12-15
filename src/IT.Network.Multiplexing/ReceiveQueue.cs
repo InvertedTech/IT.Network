@@ -22,11 +22,18 @@ public enum ChannelCloseReason
 
     /// <summary>The multiplexer failed (protocol violation, limit or session failure).</summary>
     MultiplexerFailed,
+
+    /// <summary>
+    /// The application did not read the channel and its receive buffer overflowed; this side closed the channel. Buffered
+    /// messages stay readable, then receiving fails with <see cref="MultiplexerError.LimitExceeded"/>.
+    /// </summary>
+    ReceiveBufferOverflow,
 }
 
 /// <summary>
-/// A bounded receive queue. The multiplexer read loop waits for space when it is full, which stops reading the session
-/// (backpressure). One message is always accepted into an empty queue so a frame within limits can never stall forever.
+/// A bounded receive queue. For plain channels the multiplexer uses <see cref="TryEnqueue"/> and closes the channel when
+/// it is full; stream and RPC channels, whose pumps drain eagerly and enforce their own bounds, use
+/// <see cref="EnqueueAsync"/>, which waits for space. One message is always accepted into an empty queue.
 /// </summary>
 internal sealed class ReceiveQueue(int maxBytes, int maxMessages)
 {
@@ -37,6 +44,28 @@ internal sealed class ReceiveQueue(int maxBytes, int maxMessages)
     private Exception? _error;
     private TaskCompletionSource? _dataWaiter;
     private TaskCompletionSource? _spaceWaiter;
+
+    /// <summary>Adds the message if it fits; returns false if the queue is full. Messages for a completed queue are dropped.</summary>
+    public bool TryEnqueue(MuxMessage message)
+    {
+        lock (_gate)
+        {
+            if (_completed)
+            {
+                return true;
+            }
+
+            if (_messages.Count == 0 || (_messages.Count < maxMessages && _bytes + message.Payload.Length <= maxBytes))
+            {
+                _messages.Enqueue(message);
+                _bytes += message.Payload.Length;
+                Signal(ref _dataWaiter);
+                return true;
+            }
+
+            return false;
+        }
+    }
 
     public async ValueTask EnqueueAsync(MuxMessage message, CancellationToken cancellationToken)
     {

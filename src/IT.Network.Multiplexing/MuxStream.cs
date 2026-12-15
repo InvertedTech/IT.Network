@@ -7,7 +7,7 @@ public sealed record MuxStreamOptions
 {
     /// <summary>
     /// Bytes the peer may send before this side grants more credit; bounds this side's receive buffer. Must not exceed
-    /// <see cref="MultiplexerOptions.ChannelReceiveBufferBytes"/>. Default 256 KiB (proposal).
+    /// <see cref="MultiplexerOptions.ChannelReceiveBufferBytes"/>. Default 256 KiB.
     /// </summary>
     public int ReceiveWindowBytes { get; init; } = 256 * 1024;
 }
@@ -51,8 +51,8 @@ public sealed class MuxStreamAbortedException : IOException
 /// A reliable, ordered, flow-controlled byte stream over a <see cref="MuxChannel"/>. Each side grants the other a receive
 /// window and returns credit as the application reads, so a slow reader never blocks other channels. Writes wait for
 /// credit. <see cref="CompleteWritesAsync"/> sends end-of-stream; the reader sees end of stream (0) only after the peer's
-/// explicit end, so truncation by a channel close is reported as an error. The wire format is a proposal pending owner
-/// approval (docs/STATUS.md, Phase 6): handshake <c>uint format(1) | uint receiveWindow | raw application handshake</c>;
+/// explicit end, so truncation by a channel close is reported as an error. The wire format is frozen as version 1
+/// (docs/STATUS.md, Phase 6): handshake <c>uint format(1) | uint receiveWindow | raw application handshake</c>;
 /// messages 0 data(raw), 1 credit(uint bytes), 2 end, 3 abort(uint code, string reason).
 /// </summary>
 public sealed class MuxStream : Stream
@@ -131,7 +131,7 @@ public sealed class MuxStream : Stream
     {
         ArgumentNullException.ThrowIfNull(multiplexer);
         var window = ValidateWindow(multiplexer, options);
-        var channel = await multiplexer.OpenChannelAsync(protocol, id, EncodeHandshake(window, applicationHandshake.Span), cancellationToken).ConfigureAwait(false);
+        var channel = await multiplexer.OpenChannelAsync(protocol, id, EncodeHandshake(window, applicationHandshake.Span), waitWhenFull: true, cancellationToken).ConfigureAwait(false);
         return Create(channel, window);
     }
 
@@ -157,7 +157,7 @@ public sealed class MuxStream : Stream
             MuxChannel channel;
             try
             {
-                channel = request.Accept(handshake);
+                channel = request.Accept(handshake, waitWhenFull: true);
             }
             catch (MultiplexerException ex) when (ex.Error == MultiplexerError.ChannelClosed)
             {

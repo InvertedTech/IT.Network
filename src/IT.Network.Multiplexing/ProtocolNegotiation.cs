@@ -3,7 +3,7 @@ namespace IT.Network.Multiplexing;
 /// <summary>
 /// A versioned channel protocol: name, supported version range and optional extensions. Both peers send their descriptor
 /// in the Protomux open handshake; the channel uses the highest version both support and only the extensions both
-/// support. The handshake format is a proposal pending owner approval (docs/STATUS.md, Phase 6):
+/// support. The handshake format is frozen as version 1 (docs/STATUS.md, Phase 6):
 /// <c>uint format(1) | uint minVersion | uint maxVersion | uint count | count * string extension | raw application handshake</c>
 /// (compact-encoding integers and strings).
 /// </summary>

@@ -1,6 +1,6 @@
 namespace IT.Network.Multiplexing;
 
-/// <summary>Bounds for a <see cref="Multiplexer"/>. Defaults are proposals pending owner approval (docs/STATUS.md, Phase 6).</summary>
+/// <summary>Bounds for a <see cref="Multiplexer"/>. Defaults were approved by the owner (docs/STATUS.md, Phase 6).</summary>
 public sealed record MultiplexerOptions
 {
     /// <summary>Largest Protomux frame payload accepted or sent (16 MiB - 1 at most, the 24-bit length limit).</summary>
@@ -15,8 +15,11 @@ public sealed record MultiplexerOptions
     /// <summary>Most channels this side may have open or opening at once. Default 256.</summary>
     public int MaxChannels { get; init; } = 256;
 
-    /// <summary>Most channel identifiers the peer may use at once; further opens are rejected. Default 256.</summary>
-    public int MaxRemoteChannels { get; init; } = 256;
+    /// <summary>
+    /// Most channel identifiers the peer may use for channels it opens; further peer-initiated opens are rejected. Opens
+    /// that answer this side's own opens are bounded by <see cref="MaxChannels"/> instead. Default 64.
+    /// </summary>
+    public int MaxRemoteChannels { get; init; } = 64;
 
     /// <summary>Most peer-opened channels waiting for <see cref="ChannelListener.AcceptAsync"/>; further opens are rejected. Default 32.</summary>
     public int MaxPendingIncomingChannels { get; init; } = 32;
@@ -31,12 +34,13 @@ public sealed record MultiplexerOptions
     public int MaxHandshakeBytes { get; init; } = 16 * 1024;
 
     /// <summary>
-    /// Received payload bytes buffered per channel before the multiplexer stops reading the session (backpressure on every
-    /// channel of the session). Default 1 MiB.
+    /// Received payload bytes buffered per channel. A plain channel that exceeds it is closed
+    /// (<see cref="ChannelCloseReason.ReceiveBufferOverflow"/>); stream and RPC channels are bounded by their own flow
+    /// control. Must be at least <see cref="MaxFrameBytes"/>. Default 256 KiB.
     /// </summary>
-    public int ChannelReceiveBufferBytes { get; init; } = 1024 * 1024;
+    public int ChannelReceiveBufferBytes { get; init; } = 256 * 1024;
 
-    /// <summary>Received messages buffered per channel before the multiplexer stops reading. Default 1024.</summary>
+    /// <summary>Received messages buffered per channel; a plain channel that exceeds it is closed. Default 1024.</summary>
     public int ChannelReceiveBufferMessages { get; init; } = 1024;
 
     /// <summary>Application frames queued for sending before senders wait. Default 64.</summary>

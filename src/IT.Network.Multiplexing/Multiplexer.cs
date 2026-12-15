@@ -7,22 +7,31 @@ namespace IT.Network.Multiplexing;
 
 /// <summary>
 /// Protomux-compatible channel multiplexing (wire format of the JS <c>protomux</c> 3.13.1 package) over an authenticated
-/// <see cref="SecureSession"/>. Each Protomux message is carried as one frame with a 3-byte little-endian length prefix,
-/// the same framing as Hyperswarm secret-stream. High-level channels only run inside mandatory PQC secure sessions: a
+/// <see cref="SecureSession"/>. Each side first sends a one-byte session format version
+/// (<see cref="SessionFormatVersion"/>); then each Protomux message is carried as one frame with a 3-byte little-endian
+/// length prefix, the same framing as Hyperswarm secret-stream. High-level channels only run inside mandatory PQC secure sessions: a
 /// multiplexer cannot be created over a raw transport stream, so unmodified legacy peers are never admitted.
 /// </summary>
 /// <remarks>
 /// Call <see cref="Start"/> after registering listeners. The read loop reads the session continuously, so a session the
 /// peer closes or rejects (for example after a failed trust decision) completes the multiplexer promptly. A malformed
-/// frame or exceeded bound fails the whole multiplexer and closes the session, as Protomux does.
+/// frame or exceeded bound fails the whole multiplexer and closes the session, as Protomux does; the exception is a plain
+/// channel whose receive buffer overflows, which is closed on its own (<see cref="ChannelCloseReason.ReceiveBufferOverflow"/>).
 /// </remarks>
 public sealed partial class Multiplexer : IAsyncDisposable
 {
+    /// <summary>
+    /// The session format version each side sends before its first frame. A peer sending another value fails the
+    /// multiplexer with <see cref="MultiplexerError.ProtocolViolation"/>.
+    /// </summary>
+    public const byte SessionFormatVersion = 1;
+
     private const int ReadBufferSize = 64 * 1024;
     private const int CoalesceBufferSize = 16 * 1024;
 
     private readonly Stream _stream;
     private readonly bool _ownsStream;
+    private readonly bool _sessionPreamble;
     private readonly ILogger _logger;
     private readonly Lock _sync = new();
     private readonly List<MuxChannel?> _local = [];
@@ -46,22 +55,24 @@ public sealed partial class Multiplexer : IAsyncDisposable
 
     /// <summary>Creates a multiplexer over an established secure session. It owns the session and disposes it.</summary>
     public Multiplexer(SecureSession session, MultiplexerOptions? options = null, ILogger<Multiplexer>? logger = null)
-        : this((Stream)session, options, logger, ownsStream: true)
+        : this((Stream)session, options, logger, ownsStream: true, sessionPreamble: true)
     {
         Session = session;
     }
 
     /// <summary>
     /// Raw-stream constructor for interoperability tests against the JS Protomux oracle only. It is internal so a
-    /// production multiplexer can never run over an unauthenticated legacy transport.
+    /// production multiplexer can never run over an unauthenticated legacy transport. Without
+    /// <paramref name="sessionPreamble"/> the bytes are identical to Protomux.
     /// </summary>
-    internal Multiplexer(Stream stream, MultiplexerOptions? options, ILogger? logger, bool ownsStream)
+    internal Multiplexer(Stream stream, MultiplexerOptions? options, ILogger? logger, bool ownsStream, bool sessionPreamble = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
         Options = options ?? MultiplexerOptions.Default;
         Options.Validate();
         _stream = stream;
         _ownsStream = ownsStream;
+        _sessionPreamble = sessionPreamble;
         _logger = logger ?? NullLogger.Instance;
         _sendSlots = new SemaphoreSlim(Options.MaxQueuedSendFrames, Options.MaxQueuedSendFrames);
     }
@@ -126,7 +137,10 @@ public sealed partial class Multiplexer : IAsyncDisposable
     /// already sent a matching open that is not yet accepted, the channel pairs with it immediately.
     /// </summary>
     /// <exception cref="MultiplexerException">The peer rejected the channel, a limit was exceeded, or the multiplexer closed.</exception>
-    public async Task<MuxChannel> OpenChannelAsync(string protocol, ReadOnlyMemory<byte> id = default, ReadOnlyMemory<byte> handshake = default, CancellationToken cancellationToken = default)
+    public Task<MuxChannel> OpenChannelAsync(string protocol, ReadOnlyMemory<byte> id = default, ReadOnlyMemory<byte> handshake = default, CancellationToken cancellationToken = default) =>
+        OpenChannelAsync(protocol, id, handshake, waitWhenFull: false, cancellationToken);
+
+    internal async Task<MuxChannel> OpenChannelAsync(string protocol, ReadOnlyMemory<byte> id, ReadOnlyMemory<byte> handshake, bool waitWhenFull, CancellationToken cancellationToken)
     {
         ValidateProtocol(protocol);
         if (id.Length > Options.MaxChannelIdBytes || handshake.Length > Options.MaxHandshakeBytes)
@@ -148,11 +162,12 @@ public sealed partial class Multiplexer : IAsyncDisposable
                     // Pair with the peer's pending open, as Protomux createChannel does.
                     var remoteId = info.Incoming.First!.Value;
                     channel = _remote[remoteId - 1]!;
+                    channel.WaitWhenFull = waitWhenFull;
                     AcceptLocked(channel, handshake, slot: true);
                     return channel;
                 }
 
-                channel = new MuxChannel(this, protocol, idBytes, ChannelState.Opening) { LocalHandshake = handshake.ToArray() };
+                channel = new MuxChannel(this, protocol, idBytes, ChannelState.Opening) { LocalHandshake = handshake.ToArray(), WaitWhenFull = waitWhenFull };
                 byte[] frame;
                 try
                 {
@@ -233,7 +248,7 @@ public sealed partial class Multiplexer : IAsyncDisposable
         }
     }
 
-    internal MuxChannel Accept(MuxChannel channel, ReadOnlyMemory<byte> handshake)
+    internal MuxChannel Accept(MuxChannel channel, ReadOnlyMemory<byte> handshake, bool waitWhenFull)
     {
         if (handshake.Length > Options.MaxHandshakeBytes)
         {
@@ -248,6 +263,7 @@ public sealed partial class Multiplexer : IAsyncDisposable
                 throw new MultiplexerException(MultiplexerError.ChannelClosed, "The request was already answered or closed by the peer.");
             }
 
+            channel.WaitWhenFull = waitWhenFull;
             AcceptLocked(channel, handshake, slot: false);
         }
 
@@ -626,6 +642,12 @@ public sealed partial class Multiplexer : IAsyncDisposable
         var reader = _sendQueue.Reader;
         try
         {
+            if (_sessionPreamble)
+            {
+                await _stream.WriteAsync(new[] { SessionFormatVersion }, _shutdown.Token).ConfigureAwait(false);
+                await _stream.FlushAsync(_shutdown.Token).ConfigureAwait(false);
+            }
+
             while (await reader.WaitToReadAsync(_shutdown.Token).ConfigureAwait(false))
             {
                 var filled = 0;
@@ -680,6 +702,21 @@ public sealed partial class Multiplexer : IAsyncDisposable
         var header = new byte[3];
         try
         {
+            if (_sessionPreamble)
+            {
+                var version = new byte[1];
+                if (!await buffer.ReadExactAsync(version, allowEnd: true, _shutdown.Token).ConfigureAwait(false))
+                {
+                    EndOfSession();
+                    return;
+                }
+
+                if (version[0] != SessionFormatVersion)
+                {
+                    throw new MultiplexerException(MultiplexerError.ProtocolViolation, $"Unsupported multiplexer session format {version[0]}; expected {SessionFormatVersion}.");
+                }
+            }
+
             while (true)
             {
                 if (!await buffer.ReadExactAsync(header, allowEnd: true, _shutdown.Token).ConfigureAwait(false))
@@ -746,10 +783,48 @@ public sealed partial class Multiplexer : IAsyncDisposable
         }
 
         // Messages for unknown or closed channels are ignored, as in Protomux (they may have been in flight).
-        if (channel is not null)
+        if (channel is null)
         {
-            await channel.Queue.EnqueueAsync(new MuxMessage((uint)type, reader.ReadRest()), _shutdown.Token).ConfigureAwait(false);
+            return;
         }
+
+        var message = new MuxMessage((uint)type, reader.ReadRest());
+        if (channel.WaitWhenFull)
+        {
+            await channel.Queue.EnqueueAsync(message, _shutdown.Token).ConfigureAwait(false);
+        }
+        else if (!channel.Queue.TryEnqueue(message))
+        {
+            CloseOverflowed(channel);
+        }
+    }
+
+    // A plain channel the application does not read is closed on its own; the rest of the session keeps flowing.
+    private void CloseOverflowed(MuxChannel channel)
+    {
+        ChannelCloseReason reason;
+        lock (_sync)
+        {
+            switch (channel.State)
+            {
+                case ChannelState.Open:
+                    TryEnqueueControlLocked(EncodeControl(3, (ulong)channel.LocalId));
+                    _remote[channel.RemoteId - 1] = null;
+                    ReleaseLocalIdLocked(channel.LocalId);
+                    reason = ChannelCloseReason.ReceiveBufferOverflow;
+                    break;
+                case ChannelState.Pending:
+                    RemovePendingLocked(channel);
+                    TryEnqueueControlLocked(EncodeControl(2, (ulong)channel.RemoteId));
+                    reason = ChannelCloseReason.Rejected;
+                    break;
+                default:
+                    return;
+            }
+        }
+
+        LogChannelOverflow(_logger, channel.Protocol);
+        channel.MarkClosed(reason, new MultiplexerException(MultiplexerError.LimitExceeded, $"The receive buffer of channel '{channel.Protocol}' overflowed; the channel was closed."));
     }
 
     private async ValueTask DecodeControlAsync(ulong type, CompactEncoding.Reader reader, bool batched)
@@ -818,29 +893,37 @@ public sealed partial class Multiplexer : IAsyncDisposable
                 return;
             }
 
+            // The peer allocates the lowest free identifier, so it can only skip identifiers this side rejected without
+            // recording them, which happens only above MaxRemoteChannels.
             var rid = (int)remoteId - 1;
-            if (rid == _remote.Count)
-            {
-                if (_remote.Count >= Options.MaxRemoteChannels)
-                {
-                    TryEnqueueControlLocked(EncodeControl(2, remoteId));
-                    return;
-                }
-
-                _remote.Add(null);
-            }
-            else if (rid > _remote.Count || _remote[rid] is not null)
+            if (rid < _remote.Count ? _remote[rid] is not null : rid > _remote.Count && _remote.Count < Options.MaxRemoteChannels)
             {
                 throw new MultiplexerException(MultiplexerError.ProtocolViolation, "Invalid open message.");
             }
 
-            if (handshake.Length > Options.MaxHandshakeBytes)
+            // Peer-initiated opens are bounded by MaxRemoteChannels; opens answering this side's own opens are bounded by
+            // MaxChannels, so a side that opens many channels is not rejected by its own limit.
+            var info = GetInfo(protocol, idBytes);
+            var limit = info.Outgoing.Count > 0 ? Options.MaxRemoteChannels + Options.MaxChannels : Options.MaxRemoteChannels;
+            if (rid >= limit)
             {
+                CollectInfo(info);
                 TryEnqueueControlLocked(EncodeControl(2, remoteId));
                 return;
             }
 
-            var info = GetInfo(protocol, idBytes);
+            while (_remote.Count <= rid)
+            {
+                _remote.Add(null);
+            }
+
+            if (handshake.Length > Options.MaxHandshakeBytes)
+            {
+                CollectInfo(info);
+                TryEnqueueControlLocked(EncodeControl(2, remoteId));
+                return;
+            }
+
             if (info.Outgoing.Count > 0)
             {
                 var localId = info.Outgoing.First!.Value;
@@ -964,6 +1047,9 @@ public sealed partial class Multiplexer : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Multiplexer closed: the peer ended the session.")]
     private static partial void LogSessionEnded(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Channel '{Protocol}' closed: its receive buffer overflowed.")]
+    private static partial void LogChannelOverflow(ILogger logger, string protocol);
 
     private readonly record struct OutgoingFrame(byte[] Data, bool Slot);
 

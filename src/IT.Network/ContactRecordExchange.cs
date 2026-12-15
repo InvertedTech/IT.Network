@@ -6,7 +6,7 @@ using IT.Network.Multiplexing;
 namespace IT.Network;
 
 /// <summary>
-/// Serves and fetches signed contact records over a multiplexed RPC channel. The protocol (proposal pending owner approval,
+/// Serves and fetches signed contact records over a multiplexed RPC channel. The protocol (frozen by the owner,
 /// docs/STATUS.md, Phase 6) is <see cref="ProtocolName"/> version 1; method <see cref="GetMethod"/> takes a canonical peer
 /// ID (UTF-8) and returns the encoded record, or error <see cref="NotFoundCode"/>. Fetched records are verified and checked
 /// to belong to the requested peer before they are stored.

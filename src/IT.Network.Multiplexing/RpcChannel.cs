@@ -50,7 +50,7 @@ public sealed class RpcException : Exception
     public bool Remote { get; }
 }
 
-/// <summary>Bounds for <see cref="RpcChannel"/>. Defaults are proposals pending owner approval (docs/STATUS.md, Phase 6).</summary>
+/// <summary>Bounds for <see cref="RpcChannel"/>. Defaults were approved by the owner (docs/STATUS.md, Phase 6).</summary>
 public sealed record RpcOptions
 {
     /// <summary>Outgoing requests awaiting a response; further calls wait. Default 64.</summary>
@@ -77,7 +77,7 @@ public sealed record RpcOptions
 /// <summary>
 /// Request/response calls over a <see cref="MuxChannel"/>. Register handlers, then call <see cref="Start"/>. Requests are
 /// never replayed: if the channel closes while a call is pending, the call fails and the request may or may not have run.
-/// The wire format is a proposal pending owner approval (docs/STATUS.md, Phase 6) and is not protomux-rpc compatible:
+/// The wire format is frozen as version 1 (docs/STATUS.md, Phase 6) and is not protomux-rpc compatible:
 /// 0 request(uint id, string method, raw payload), 1 response(uint id, raw payload), 2 error(uint id, uint code, string
 /// message), 3 cancel(uint id).
 /// </summary>
@@ -99,13 +99,19 @@ public sealed partial class RpcChannel : IAsyncDisposable
     private int _started;
     private Exception? _closedError;
 
-    /// <summary>Creates an RPC endpoint on <paramref name="channel"/>; the RPC endpoint owns the channel.</summary>
+    /// <summary>
+    /// Creates an RPC endpoint on <paramref name="channel"/>; the RPC endpoint owns the channel. Wrap the channel as soon as
+    /// it is opened or accepted: until then it is a plain channel and closes if its receive buffer overflows.
+    /// </summary>
     public RpcChannel(MuxChannel channel, RpcOptions? options = null, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(channel);
         Options = options ?? new RpcOptions();
         Options.Validate();
         Channel = channel;
+
+        // The pump answers or refuses (Busy) every request at once and responses are bounded by the in-flight limit.
+        channel.WaitWhenFull = true;
         _logger = logger ?? NullLogger.Instance;
         _inFlight = new SemaphoreSlim(Options.MaxInFlightRequests, Options.MaxInFlightRequests);
     }
