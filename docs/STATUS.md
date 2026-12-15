@@ -7,7 +7,7 @@
 | 3 Cryptography and identity | **Gate passed** (2026-12-15; increments 1–7 including BIP-39 recovery; linux-x64 AOT verified) | See Phase 3 gate assessment below |
 | 4 Secure sessions | **Gate passed** (2026-12-14): protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey. Increments 1–2 implemented (BC provider, KeyUpdate rekey, admission limits, OpenSSL interop, BC review, harness). Owner-approved deferrals: tier-2 rekey (to migration/resumption) and delegation exchange | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
-| 6 Multiplexing | **Owner decisions recorded and implemented (2026-12-15); gate passes on green CI**: Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. Framing (with a session format byte), negotiation, stream, RPC and contact-record v1 frozen; defaults approved | See Phase 6 below |
+| 6 Multiplexing | **Gate passed** (2026-12-15, owner decisions; CI run 49656436191): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. Framing (with a session format byte), negotiation, stream, RPC and contact-record v1 frozen; defaults approved | See Phase 6 below |
 | 7–8 | Pending | None |
 
 ## Open gates
@@ -1207,9 +1207,9 @@ All six recommendations were accepted:
 | `dotnet test IT.Network.slnx -c Release --no-build` (win-x64) | 334 total, 282 passed, **0 failed**, 52 skipped (native/OpenSSL by design on this machine) |
 | WSL linux-x64: HyperDHT (`ITNET_REQUIRE_NATIVE=1`), Multiplexing, Swarm, Architecture (`ITNET_REQUIRE_INTEROP=1`) | 32/32, 58/58, 15/15, 4/4 passed, 0 skipped |
 | WSL linux-x64, `ITNET_REQUIRE_NATIVE=1` TestHarness tests | **17/17, 3 consecutive runs** |
-| CI | Pending for the decision commit |
+| CI run 49656436191 (`f28b076`) | **All 8 required jobs passed**: managed ubuntu-24.04 x64/arm64 and windows-2025 (Multiplexing with the protomux oracle required), native linux-x64 and win-x64 (native, interop, harness), NativeAOT linux-x64, linux-arm64 and win-x64. macos-15 managed and osx-arm64 AOT (non-blocking) were still queued when recorded |
 
-**Gate: owner decisions recorded and implemented; passes when CI is green on the decision commit.** Phase 7 does not start without the owner.
+**Gate passed (2026-12-15).** Owner decisions recorded and implemented; required CI green (run 49656436191). Phase 7 does not start without the owner.
 
 ### Owner questions (as asked)
 1. Freeze the Protomux-compatible framing and control layout as implemented (uint24-LE frames, Protomux 3.13.1 control messages)?
