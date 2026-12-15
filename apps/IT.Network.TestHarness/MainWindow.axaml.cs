@@ -208,8 +208,20 @@ internal sealed partial class MainWindow : Window
     {
         var peer = SelectedSwarmPeer();
         var text = SwarmMessageBox.Text ?? string.Empty;
-        await SwarmSession.SendAsync(peer.Peer, text, ct);
+        await _swarm.SendAsync(peer.Peer, text, ct);
         AppendLog($"[swarm] sent: {text}");
+    });
+
+    private async void OnSwarmTransferClicked(object? sender, RoutedEventArgs e) => await RunAsync("Sending stream", async ct =>
+    {
+        var peer = SelectedSwarmPeer();
+        if (!int.TryParse(TransferSizeBox.Text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var mebibytes) ||
+            mebibytes > SwarmSession.MaxTransferBytes >> 20)
+        {
+            throw new FormatException($"Enter a size from 0 to {SwarmSession.MaxTransferBytes >> 20} MiB.");
+        }
+
+        await _swarm.SendTransferAsync(peer.Peer, (long)mebibytes << 20, ct);
     });
 
     private async void OnSwarmDisconnectClicked(object? sender, RoutedEventArgs e) => await RunAsync("Disconnecting", async _ =>

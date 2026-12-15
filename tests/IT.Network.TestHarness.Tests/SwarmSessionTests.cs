@@ -62,8 +62,14 @@ public sealed class SwarmSessionTests
         Assert.Contains("mldsa87", SwarmSession.Describe(ba), StringComparison.Ordinal);
         Assert.Single(swarmA.Topics);
 
-        await SwarmSession.SendAsync(ba, "hello swarm", Ct).WaitAsync(Timeout, Ct);
+        // Both directions use the multiplexed chat channel; transfers use flow-controlled stream channels.
+        await swarmB.SendAsync(ba, "hello swarm", Ct).WaitAsync(Timeout, Ct);
         await RawNodeSessionTests.WaitForAsync(() => logs.FirstOrDefault(l => l.Contains("received: hello swarm", StringComparison.Ordinal)));
+        await swarmA.SendAsync(ab, "hello back", Ct).WaitAsync(Timeout, Ct);
+        await RawNodeSessionTests.WaitForAsync(() => logs.FirstOrDefault(l => l.Contains("received: hello back", StringComparison.Ordinal)));
+        var digest = await swarmB.SendTransferAsync(ba, 3 * 1024 * 1024, Ct).WaitAsync(Timeout, Ct);
+        await RawNodeSessionTests.WaitForAsync(() => logs.FirstOrDefault(l => l.Contains($"transfer received: 3145728 bytes, sha256 {digest}", StringComparison.Ordinal)));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => swarmB.SendTransferAsync(ba, SwarmSession.MaxTransferBytes + 1, Ct));
 
         await nodeA.StopAsync().WaitAsync(Timeout, Ct);
         Assert.False(swarmA.IsRunning);

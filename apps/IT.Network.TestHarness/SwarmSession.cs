@@ -6,6 +6,7 @@ using IT.HyperDHT;
 using IT.Identity;
 using IT.Network.Abstractions;
 using IT.Network.Discovery;
+using IT.Network.Multiplexing;
 using IT.Network.Security;
 using IT.Network.Security.Tls;
 using IT.Network.Swarm;
@@ -28,10 +29,16 @@ internal sealed record SwarmPeerItem(SwarmPeer Peer)
 /// <summary>
 /// The harness's peer swarm on the running node. Every admitted peer completed the PQC secure session; legacy raw peers
 /// are never listed. The swarm uses its own HyperDHT transport key pair so it never collides with the raw listener.
-/// Topic secrets are never logged; topics are shown as short prefixes.
+/// Topic secrets are never logged; topics are shown as short prefixes. Each peer's session is multiplexed: a chat
+/// channel (opened by the initiator) carries text messages and any number of stream channels carry hashed transfers.
 /// </summary>
 internal sealed class SwarmSession : IAsyncDisposable
 {
+    internal const string ChatProtocol = "it.network/harness-chat";
+    internal const string TransferProtocol = "it.network/harness-transfer";
+    internal const long MaxTransferBytes = 1L << 30;
+
+    private readonly Dictionary<SwarmPeer, PeerChannels> _channels = [];
     private readonly RawNodeSession _node;
     private readonly SwarmOptions? _options;
     private readonly TlsSecureSessionProvider _provider = new();
@@ -203,10 +210,42 @@ internal sealed class SwarmSession : IAsyncDisposable
         return await swarm.ConnectToPeerAsync(peerId, new DhtPeerResolver(_transport!), cancellationToken);
     }
 
-    public static async Task SendAsync(SwarmPeer peer, string text, CancellationToken cancellationToken)
+    /// <summary>Sends a text message on the peer's chat channel.</summary>
+    public async Task SendAsync(SwarmPeer peer, string text, CancellationToken cancellationToken)
     {
-        await peer.Stream.WriteAsync(Encoding.UTF8.GetBytes(text), cancellationToken);
-        await peer.Stream.FlushAsync(cancellationToken);
+        var chat = await Channels(peer).Chat.Task.WaitAsync(cancellationToken);
+        await chat.SendAsync(0, Encoding.UTF8.GetBytes(text), cancellationToken);
+    }
+
+    /// <summary>Sends <paramref name="length"/> random bytes on a new stream channel; returns their SHA-256 as hex.</summary>
+    public async Task<string> SendTransferAsync(SwarmPeer peer, long length, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(length, MaxTransferBytes);
+        var channels = Channels(peer);
+        await using var stream = await MuxStream.OpenAsync(channels.Multiplexer, TransferProtocol, cancellationToken: cancellationToken);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var chunk = new byte[64 * 1024];
+        for (long sent = 0; sent < length;)
+        {
+            var count = (int)Math.Min(chunk.Length, length - sent);
+            RandomNumberGenerator.Fill(chunk.AsSpan(0, count));
+            hash.AppendData(chunk, 0, count);
+            await stream.WriteAsync(chunk.AsMemory(0, count), cancellationToken);
+            sent += count;
+        }
+
+        await stream.CompleteWritesAsync(cancellationToken);
+
+        // The receiver ends its side after reading everything; disposing before that would abort the stream.
+        if (await stream.ReadAsync(chunk, cancellationToken) != 0)
+        {
+            throw new InvalidDataException("The receiver sent unexpected data on a transfer stream.");
+        }
+
+        var digest = Convert.ToHexStringLower(hash.GetHashAndReset());
+        Log?.Invoke(string.Create(CultureInfo.InvariantCulture, $"[swarm {Short(peer.PeerId)}] transfer sent: {length} bytes, sha256 {digest}"));
+        return digest;
     }
 
     public static string Describe(SwarmPeer peer) => string.Create(CultureInfo.InvariantCulture,
@@ -264,30 +303,127 @@ internal sealed class SwarmSession : IAsyncDisposable
 
     private PeerSwarm RequireSwarm() => _swarm ?? throw new InvalidOperationException("Start the swarm first.");
 
-    // The harness reads every admitted peer so messages are shown and closed sessions are noticed promptly.
-    private void OnConnected(SwarmPeer peer)
+    private PeerChannels Channels(SwarmPeer peer)
     {
-        Log?.Invoke("Swarm: admitted " + Describe(peer));
-        Changed?.Invoke();
-        _ = ReadLoopAsync(peer);
+        lock (_gate)
+        {
+            return _channels.TryGetValue(peer, out var channels) ? channels : throw new InvalidOperationException("The peer is not connected.");
+        }
     }
 
-    private async Task ReadLoopAsync(SwarmPeer peer)
+    // Every admitted session is multiplexed; the multiplexer always reads, so closed sessions are noticed promptly.
+    private void OnConnected(SwarmPeer peer)
     {
-        var buffer = new byte[16 * 1024];
+        var multiplexer = new Multiplexer(peer.Session);
+        var channels = new PeerChannels(multiplexer, multiplexer.Listen(ChatProtocol), multiplexer.Listen(TransferProtocol));
+        lock (_gate)
+        {
+            _channels[peer] = channels;
+        }
+
+        multiplexer.Start();
+        Log?.Invoke("Swarm: admitted " + Describe(peer));
+        Changed?.Invoke();
+        _ = RunPeerAsync(peer, channels);
+    }
+
+    private async Task RunPeerAsync(SwarmPeer peer, PeerChannels channels)
+    {
+        var chat = ChatLoopAsync(peer, channels);
+        var transfers = AcceptTransfersAsync(peer, channels);
+        try
+        {
+            await channels.Multiplexer.Completion;
+        }
+        catch (Exception ex) when (ex is MultiplexerException or IOException or SecureSessionException)
+        {
+            Log?.Invoke($"[swarm {Short(peer.PeerId)}] multiplexer ended: {ex.Message}");
+        }
+
+        lock (_gate)
+        {
+            _channels.Remove(peer);
+        }
+
+        channels.Chat.TrySetException(new InvalidOperationException("The peer disconnected."));
+        channels.ChatListener.Dispose();
+        channels.TransferListener.Dispose();
+        await channels.Multiplexer.DisposeAsync();
+        await peer.DisposeAsync();
+        await Task.WhenAll(chat, transfers);
+    }
+
+    private async Task ChatLoopAsync(SwarmPeer peer, PeerChannels channels)
+    {
+        try
+        {
+            var chat = peer.IsInitiator
+                ? await channels.Multiplexer.OpenChannelAsync(ChatProtocol)
+                : await channels.ChatListener.AcceptAsync();
+            channels.Chat.TrySetResult(chat);
+            await foreach (var message in chat.ReadAllAsync())
+            {
+                Log?.Invoke($"[swarm {Short(peer.PeerId)}] received: {PeerConnection.Describe(message.Payload.Span)}");
+            }
+        }
+        catch (Exception ex) when (ex is MultiplexerException or OperationCanceledException)
+        {
+            channels.Chat.TrySetException(ex);
+        }
+    }
+
+    private async Task AcceptTransfersAsync(SwarmPeer peer, PeerChannels channels)
+    {
+        var receiving = new List<Task>();
+        try
+        {
+            while (true)
+            {
+                var stream = await MuxStream.AcceptAsync(channels.TransferListener);
+                receiving.Add(ReceiveTransferAsync(peer, stream));
+            }
+        }
+        catch (Exception ex) when (ex is MultiplexerException or OperationCanceledException)
+        {
+        }
+
+        await Task.WhenAll(receiving);
+    }
+
+    private async Task ReceiveTransferAsync(SwarmPeer peer, MuxStream stream)
+    {
+        await using var _ = stream;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[64 * 1024];
+        long total = 0;
         try
         {
             int read;
-            while ((read = await peer.Stream.ReadAsync(buffer)) > 0)
+            while ((read = await stream.ReadAsync(buffer)) > 0)
             {
-                Log?.Invoke($"[swarm {Short(peer.PeerId)}] received: {PeerConnection.Describe(buffer.AsSpan(0, read))}");
+                hash.AppendData(buffer, 0, read);
+                total += read;
             }
-        }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException or SecureSessionException)
-        {
-        }
 
-        await peer.DisposeAsync();
+            await stream.CompleteWritesAsync();
+            Log?.Invoke(string.Create(CultureInfo.InvariantCulture,
+                $"[swarm {Short(peer.PeerId)}] transfer received: {total} bytes, sha256 {Convert.ToHexStringLower(hash.GetHashAndReset())}"));
+        }
+        catch (Exception ex) when (ex is IOException or MultiplexerException or OperationCanceledException)
+        {
+            Log?.Invoke(string.Create(CultureInfo.InvariantCulture, $"[swarm {Short(peer.PeerId)}] transfer failed after {total} bytes: {ex.Message}"));
+        }
+    }
+
+    private sealed class PeerChannels(Multiplexer multiplexer, ChannelListener chatListener, ChannelListener transferListener)
+    {
+        public Multiplexer Multiplexer { get; } = multiplexer;
+
+        public ChannelListener ChatListener { get; } = chatListener;
+
+        public ChannelListener TransferListener { get; } = transferListener;
+
+        public TaskCompletionSource<MuxChannel> Chat { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     private sealed class Forwarder(SwarmSession owner) : ILogger

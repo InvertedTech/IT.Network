@@ -134,6 +134,10 @@
               <Button x:Name="SwarmSendButton" Content="Send to selected" Click="OnSwarmSendClicked" />
               <Button x:Name="SwarmDisconnectButton" Content="Disconnect selected" Click="OnSwarmDisconnectClicked" />
             </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox x:Name="TransferSizeBox" Text="64" Width="120" PlaceholderText="MiB" />
+              <Button x:Name="SwarmTransferButton" Content="Send random stream (MiB) to selected" Click="OnSwarmTransferClicked" />
+            </StackPanel>
           </StackPanel>
         </Border>
 
