@@ -23,6 +23,12 @@ public enum MultiplexerError
 
     /// <summary>The underlying secure session failed.</summary>
     SessionFailed,
+
+    /// <summary>
+    /// The transport of a <see cref="ResumableSession"/> was lost and could not be recovered (recovery window expired or the
+    /// responder no longer knows the session). Operations still awaiting a response have an unknown outcome; nothing was replayed.
+    /// </summary>
+    TransportLost,
 }
 
 /// <summary>A multiplexer, channel, stream or RPC failure.</summary>

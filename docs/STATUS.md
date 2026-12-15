@@ -1262,3 +1262,53 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
 7. Channel recovery (format version 2).
 8. Harness: relay selection, direct upgrade, migration events.
 9. Tests and CI evidence.
+
+### Increment log
+
+**7.1 Resumption (commit 431c022).** Feasibility spike passed; details and source citations are in docs/evidence/phase7-resumption.md.
+- BouncyCastle 2.7.0 has no NewSessionTicket resumption, but supports RFC 8446 external PSKs, and its server only selects them in `psk_dhe_ke` mode.
+- Realization of decision 4: the responder issues a random 48-byte PSK (32-byte identity, 5-minute lifetime, single use, bound to peer and context) inside the established session. The initiator presents it as an external PSK with the `SecP384r1MLKEM1024` key share. No key derivation was invented.
+- Tests: `dotnet test --project tests\IT.Network.Security.Tests -c Release`. 50 total, 0 failed, 43 passed, 7 skipped (the OpenSSL oracle is not on the Windows PATH). Three consecutive runs gave the same result.
+- One test fix while stabilizing: when a `psk_ke`-only offer is refused, the TLS 1.3 client can finish before the server's alert arrives, so the test now asserts that the PSK was not selected rather than requiring a client-side exception.
+
+**7.2 Logical session and channel recovery (IT.Network.Multiplexing).**
+- **Realization of decision 5 (needs owner confirmation).** Recovery runs at session level below the unchanged Phase 6 multiplexer, not per channel.
+  - `ResumableSession` is an ordered, exactly-once byte stream carried over successive `SecureSession` transports: byte offsets, acknowledgements, retransmission from the peer's received offset, duplicates dropped by offset, and a gap fails the session.
+  - Every channel, stream and RPC recovers automatically. Because bytes are delivered exactly once, an in-flight RPC (idempotent or not) completes exactly once when recovery succeeds, and nothing is ever re-issued.
+  - If recovery fails, the window expired, or the responder lost the session, the multiplexer fails with `MultiplexerError.TransportLost`. Pending RPCs fail with "the request was not retried" (unknown outcome).
+  - The Protomux frame format from Phase 6 is unchanged. The new layer has its own per-transport format byte 2, so a format-1 multiplexer peer is refused.
+  - Idempotent-method registration is therefore unnecessary and was not added.
+- **Proposed wire format (needs owner freeze).** Per transport:
+  - format byte `2`;
+  - a hello from each side: `kind(1) | session id(32, random) | received offset (uint64 LE)`, initiator first; kinds are 0 new, 1 resume, 2 accepted, 3 unknown session;
+  - then records:
+    - data: `1 | offset u64 | length u32 (≤ 64 KiB) | bytes`;
+    - ack: `2 | offset u64`;
+    - ticket (responder to initiator): `3 | length u16 | ResumptionTicket encoding`;
+    - close: `4 | final offset u64`.
+- **Approved bounds as implemented:**
+  - 30 s recovery window;
+  - 8 MiB of unacknowledged bytes per session; writes wait, including while suspended;
+  - 1 MiB per channel: the `MuxStream` send window is capped at `MaxUnackedBytesPerChannel` over a resumable session, and message channels remain bounded by the multiplexer send queue inside the session bound;
+  - 8 MiB receive buffer: transport reads pause when it is full;
+  - 10 s hello timeout; at most 1024 sessions per listener.
+- **Security properties:**
+  - Only the initiator reconnects, with backoff from 100 ms to 5 s, using the latest ticket once and falling back to a full handshake.
+  - The responder issues a new ticket (context = session id) on every transport and revokes older tickets for that session.
+  - A replacement transport must authenticate the same peer (`PeerMismatch` otherwise).
+  - A resumed transport must carry a ticket issued for that session id.
+  - Concurrent replacement transports: the newest wins and older ones are closed.
+  - No application bytes are sent before a transport's handshake and hello complete (no zero-RTT data).
+- **Tests** (`tests/IT.Network.Multiplexing.Tests/ResumableSessionTests.cs`, all over real TCP loopback with the PQC TLS provider):
+  - a 6 MiB stream transfer with two transport kills is byte-exact, and every replacement uses `SecP384r1MLKEM1024` and is PSK-resumed;
+  - an in-flight non-idempotent RPC across a transport kill runs exactly once;
+  - window expiry gives `TransportLost`, the RPC fails "not retried", the handler ran once, and tickets are revoked;
+  - unacked bytes are bounded and writes wait while suspended;
+  - duplicates are dropped and a gap fails the session;
+  - wrong peer, unknown session and foreign-context ticket are rejected;
+  - after a responder restart the session fails fast with `SessionUnknown`;
+  - a stale ticket falls back to a full handshake;
+  - concurrent migrations combined with a transport kill keep the stream intact;
+  - a graceful close ends the stream and revokes tickets.
+- **Commands:** `dotnet test --project tests\IT.Network.Multiplexing.Tests -c Release --filter-class *ResumableSessionTests` passed 10/10 in 7 consecutive runs (~20 s each). The full suite with `ITNET_REQUIRE_INTEROP=1` gave 68 total, 0 failed, 0 skipped.
+- **One failure fixed:** `Only_secure_sessions_can_be_multiplexed` assumed a single constructor parameter type. It now also allows `ResumableSession` and asserts that it has no public constructors and can only be created over `SecureSession`.

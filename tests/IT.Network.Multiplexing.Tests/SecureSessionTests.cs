@@ -113,7 +113,12 @@ public sealed class SecureSessionTests : IDisposable
     {
         var constructors = typeof(Multiplexer).GetConstructors();
         Assert.NotEmpty(constructors);
-        Assert.All(constructors, ctor => Assert.Equal(typeof(SecureSession), ctor.GetParameters()[0].ParameterType));
+        Assert.All(constructors, ctor => Assert.Contains(ctor.GetParameters()[0].ParameterType, new[] { typeof(SecureSession), typeof(ResumableSession) }));
+
+        // A resumable session can only be created over authenticated secure sessions.
+        Assert.Empty(typeof(ResumableSession).GetConstructors());
+        Assert.All(typeof(ResumableSession).GetMethods().Where(m => m.IsStatic && m.ReturnType == typeof(Task<ResumableSession>)),
+            m => Assert.Equal(typeof(SecureSession), m.GetParameters()[0].ParameterType));
     }
 
     [Fact]

@@ -77,8 +77,21 @@ public sealed partial class Multiplexer : IAsyncDisposable
         _sendSlots = new SemaphoreSlim(Options.MaxQueuedSendFrames, Options.MaxQueuedSendFrames);
     }
 
-    /// <summary>The secure session, or null for the internal raw test constructor.</summary>
+    /// <summary>
+    /// Creates a multiplexer over a logical session that survives transport loss and migration: channels, streams and RPC
+    /// continue across transports without replay. It owns the session and disposes it.
+    /// </summary>
+    public Multiplexer(ResumableSession session, MultiplexerOptions? options = null, ILogger<Multiplexer>? logger = null)
+        : this((Stream)session, options, logger, ownsStream: true, sessionPreamble: true)
+    {
+        Resumable = session;
+    }
+
+    /// <summary>The secure session, or null for a resumable session or the internal raw test constructor.</summary>
     public SecureSession? Session { get; }
+
+    /// <summary>The resumable logical session, if the multiplexer was created over one.</summary>
+    public ResumableSession? Resumable { get; }
 
     /// <summary>The configured bounds.</summary>
     public MultiplexerOptions Options { get; }
@@ -692,9 +705,14 @@ public sealed partial class Multiplexer : IAsyncDisposable
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or NotSupportedException)
         {
-            Fail(new MultiplexerException(MultiplexerError.SessionFailed, "Writing to the session failed.", ex));
+            Fail(SessionError("Writing to the session failed.", ex));
         }
     }
+
+    private static MultiplexerException SessionError(string message, Exception ex) =>
+        ex is ResumableSessionException { Error: ResumableSessionError.RecoveryWindowExpired or ResumableSessionError.SessionUnknown }
+            ? new MultiplexerException(MultiplexerError.TransportLost, "The transport was lost and the session could not be recovered; operations without a response have an unknown outcome.", ex)
+            : new MultiplexerException(MultiplexerError.SessionFailed, message, ex);
 
     private async Task ReadLoopAsync()
     {
@@ -754,7 +772,7 @@ public sealed partial class Multiplexer : IAsyncDisposable
         {
             if (!Volatile.Read(ref _closed))
             {
-                Fail(new MultiplexerException(MultiplexerError.SessionFailed, "Reading the session failed.", ex));
+                Fail(SessionError("Reading the session failed.", ex));
             }
         }
     }

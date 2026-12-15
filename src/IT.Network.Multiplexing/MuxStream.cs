@@ -454,6 +454,12 @@ public sealed class MuxStream : Stream
             throw new MultiplexerException(MultiplexerError.NegotiationFailed, "The peer's stream handshake is malformed.");
         }
 
+        if (channel.Multiplexer.Resumable is { } resumable)
+        {
+            // Bound per-channel retransmission state, whatever window the peer advertises (Phase 7).
+            sendWindow = Math.Min(sendWindow, resumable.Options.MaxUnackedBytesPerChannel);
+        }
+
         return new MuxStream(channel, window, sendWindow, application);
     }
 
