@@ -66,7 +66,18 @@ internal sealed class SwarmSession : IAsyncDisposable
 
     public string? LocalAddress => _transport?.LocalAddress.ToString();
 
-    public IReadOnlyList<SwarmPeer> Peers => _swarm?.Peers ?? [];
+    /// <summary>Admitted peers whose multiplexer is running (the swarm lists a peer just before it is multiplexed).</summary>
+    public IReadOnlyList<SwarmPeer> Peers
+    {
+        get
+        {
+            var peers = _swarm?.Peers ?? [];
+            lock (_gate)
+            {
+                return [.. peers.Where(_channels.ContainsKey)];
+            }
+        }
+    }
 
     public IReadOnlyList<string> Topics
     {
