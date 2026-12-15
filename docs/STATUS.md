@@ -1360,3 +1360,44 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
 - **Commands:**
   - Windows `dotnet build IT.Network.slnx -c Release`: 0 warnings, 0 errors. The relay tests skip on Windows because no native assets are present locally (expected).
   - WSL `native/verify-linux.sh` with `ITNET_REQUIRE_NATIVE=1`: exit 0, all suites pass, and the 3 relay tests ran and passed. The only skips are the JS-oracle and platform-provider tests, as before.
+
+- **CI for 708dc33 (run 49673181627):** every job passed, including the Windows native job with the export count read from the header, and both macOS jobs.
+
+#### 7.5: Relay service (`apps/IT.Network.Relay`) and container test
+
+- **Service:** a standalone relay node. It joins a private DHT (bootstrap list required) or the public DHT, starts `HyperDhtNode.StartRelayAsync` with every limit configurable by option or `ITNET_RELAY_*` variable, and logs statistics periodically. Every 10 s it rewrites a heartbeat file from the native loop; `--healthcheck` requires it to be no older than 30 s. Shutdown on SIGTERM/SIGINT is clean, and exit codes are 0, 1, 64, 66 and 70. Operator documentation, including what the relay can observe, is in `apps/IT.Network.Relay/README.md`.
+- **Assumption (owner to confirm): relay key storage.**
+  - The relay's HyperDHT seed is stored as an `IT.Identity` `EncryptedKeyFile`: content type `it.network.relay-seed`, Argon2id, AES-256-GCM, mode 0600.
+  - The passphrase comes from a file, a Docker secret by default, of 16–1024 bytes; one trailing newline is stripped.
+  - `--init-key` creates the file and refuses to overwrite it. A missing or undecryptable key exits 66; a key is never generated silently.
+  - Reason: peers name the relay by its public key, so the key must survive restarts. The approved Phase 3 key-file format avoids storing the seed in plaintext.
+- **Assumption (owner to confirm):** the default relay port is 49738/udp, the bootstrap port plus one.
+- **Image (`apps/IT.Network.Relay/Dockerfile`):**
+  - the same three stages and digest-pinned base images as the bootstrap image;
+  - non-root `app` user, with a `/data` volume owned by it;
+  - `HEALTHCHECK --healthcheck`, `STOPSIGNAL SIGTERM`, JSON logs.
+- **Fork fix found by the container test (fork commit `5409131`, native/patches.md):**
+  - The relay accounted bytes only on its timer tick, so a pair that transferred and closed between ticks lost everything since its last sample. A relayed 256 KiB JS echo was recorded as 11799 bytes.
+  - `BlindRelayServer` now reports each link's final byte count when the link leaves its session.
+  - Rate-cap enforcement on live pairs was unaffected.
+  - Release: `test_blind_relay` 46/46, `test_relay_node` 6/6 and `test_relay_upgrade` 20/20 pass.
+  - `test_blind_relay` and `test_relay_node` are clean under ASan/UBSan.
+- **Container test (`native/docker-relay-test.sh`, new CI step in the native linux-x64 job):**
+  - usage error exits 64, and a missing passphrase exits 66;
+  - `--init-key` into a volume prints the public key, and a second run refuses with exit 66;
+  - the key file is `600` and owned by uid 1654 (non-root); the image has no compiler and no SDK;
+  - the Docker healthcheck reports healthy.
+  - Relayed echo: a JS hyperdht 6.37.0 server (firewalled, holepunching disabled, `relayThrough` = the relay) and a JS 6.29.1 client (`relayThrough`, no fast-open or LAN path) exchange a verified 256 KiB echo.
+  - The relay heartbeat must show `pairsTotal` >= 1 and `bytesRelayed` >= 2 × 256 KiB. Before the fork fix it showed 11799; after it, 538772. So the payload went through the relay, not a direct path.
+  - The key survives a restart, and SIGTERM exits 0 with a shutdown log.
+  - One script bug fixed: `docker logs | grep -q` under `pipefail` failed when `grep -q` closed the pipe early (SIGPIPE). Logs are now captured before grepping.
+  - `tests/interop/oracle.js` gains `ITNET_ORACLE_RELAY_THROUGH`.
+- **Tests (`tests/IT.Network.Relay.Tests`, added to the solution and to `native/verify-linux.sh`):**
+  - Settings: defaults, environment overrides, 15 invalid configurations rejected, key commands.
+  - Key store: create and reload, refusal to overwrite, mode 0600, wrong passphrase and tampering rejected, short passphrase rejected, newline handling, missing files.
+  - In-process service run: relayed peers move a 64 KiB transfer, the heartbeat shows the pair, and a clean stop deletes the heartbeat.
+- **Commands:**
+  - Windows `dotnet build IT.Network.slnx -c Release`: 0 warnings, 0 errors.
+  - Windows relay tests: 25 total, 22 passed, 3 skipped (they need native assets).
+  - WSL `native/verify-linux.sh` at fork `5409131`: exit 0, 106 exports, relay app tests 25/25 with none skipped, every other suite passed.
+  - WSL `ITNET_DOCKER=docker.exe native/docker-relay-test.sh`: "docker relay test passed", exit 0.

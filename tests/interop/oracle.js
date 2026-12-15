@@ -7,7 +7,9 @@
 //
 // <package-dir> is one of the pinned hyperdht-<version> directories (installed with `npm ci --ignore-scripts`).
 // ITNET_ORACLE_HOST (bind address) and ITNET_ORACLE_BOOTSTRAP_HOST default to 127.0.0.1 and ITNET_ORACLE_FIREWALLED to
-// true; the container bootstrap test (native/docker-bootstrap-test.sh) overrides them.
+// true; the container bootstrap test (native/docker-bootstrap-test.sh) overrides them. ITNET_ORACLE_RELAY_THROUGH (relay public key, hex)
+// makes the server and client pair through that blind relay: the server disables holepunching and the client disables the
+// fast-open and LAN paths, as in native/docker-relay-test.sh.
 // Commands:
 //   server <seed-hex>                      echo every connection; runs until stdin closes
 //   client <public-key-hex> <bytes>        connect, send <bytes> deterministic bytes, verify the echo, then end
@@ -28,6 +30,11 @@ const version = load('hyperdht/package.json').version
 const emit = (obj) => process.stdout.write(JSON.stringify(obj) + '\n')
 const hex = (buf) => (buf ? Buffer.from(buf).toString('hex') : null)
 const fromHex = (s) => Buffer.from(s, 'hex')
+
+function relayKey () {
+  const key = process.env.ITNET_ORACLE_RELAY_THROUGH
+  return key ? fromHex(key) : null
+}
 
 function payload (length) {
   const out = Buffer.alloc(length)
@@ -81,7 +88,8 @@ async function main () {
 
 async function server (dht, seed) {
   const keyPair = DHT.keyPair(seed)
-  const srv = dht.createServer((socket) => {
+  const relayThrough = relayKey()
+  const srv = dht.createServer(relayThrough ? { holepunch: false, relayThrough } : {}, (socket) => {
     const hash = crypto.createHash('sha256')
     let length = 0
     socket.on('data', (data) => {
@@ -106,7 +114,8 @@ async function server (dht, seed) {
 }
 
 async function client (dht, publicKey, length) {
-  const socket = dht.connect(publicKey)
+  const relayThrough = relayKey()
+  const socket = dht.connect(publicKey, relayThrough ? { relayThrough, fastOpen: false, localConnection: false } : {})
   const data = payload(length)
   const received = []
   let receivedLength = 0

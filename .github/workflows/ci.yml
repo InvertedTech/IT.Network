@@ -116,6 +116,9 @@ jobs:
       - name: Bootstrap container test (image build, health, JS peers via the bootstrap, SIGTERM)
         run: native/docker-bootstrap-test.sh
 
+      - name: Relay container test (key init, health, JS peers paired through the relay, SIGTERM)
+        run: native/docker-relay-test.sh
+
   native-win-x64:
     name: Native build, ABI probe and smoke tests (win-x64)
     runs-on: windows-2025
