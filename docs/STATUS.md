@@ -7,7 +7,7 @@
 | 3 Cryptography and identity | **Gate passed** (2026-12-15; increments 1–7 including BIP-39 recovery; linux-x64 AOT verified) | See Phase 3 gate assessment below |
 | 4 Secure sessions | **Gate passed** (2026-12-14): protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey. Increments 1–2 implemented (BC provider, KeyUpdate rekey, admission limits, OpenSSL interop, BC review, harness). Owner-approved deferrals: tier-2 rekey (to migration/resumption) and delegation exchange | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
-| 6 Multiplexing | **Gate assessed, awaiting owner decisions** (2026-12-15; CI run 49444574594): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. New wire formats and defaults are proposals, not frozen | See Phase 6 below |
+| 6 Multiplexing | **Owner decisions recorded and implemented (2026-12-15); gate passes on green CI**: Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. Framing (with a session format byte), negotiation, stream, RPC and contact-record v1 frozen; defaults approved | See Phase 6 below |
 | 7–8 | Pending | None |
 
 ## Open gates
@@ -20,7 +20,7 @@
 - Package names, publishing credentials and original code license (repo currently contains an AGPL-3.0 LICENSE).
 - Identity disclosure policy not separately approved; no additional concealment features.
 - Carried forward from Phase 5 (owner decisions 2026-12-14): LAN multicast (mDNS) discovery is a later item; serving signed contact records over the network moves to Phase 6 (multiplexed sessions, now implemented); the TLS 1.3 transient responder admission is accepted, and the Phase 6 mux read loop must read every session so rejected sessions close promptly (implemented and tested, see Phase 6).
-- Phase 6 owner questions (see Phase 6): freeze the negotiation, stream, RPC and contact-record wire formats; approve the multiplexer defaults, head-of-line backpressure semantics and the `SwarmPeer.Session` API addition.
+- Phase 6 owner decisions (2026-12-15, see Phase 6): wire formats frozen with a one-byte session format version, defaults approved (receive buffer 256 KiB, 64 remote channels), plain-channel overflow closes only that channel, `SwarmPeer.Session` approved.
 
 For each phase record date, commit, commands, platform, passed/failed/skipped tests, blockers, decisions requiring approval and next action.
 
@@ -1154,8 +1154,8 @@ All six recommendations were accepted:
 | Harness | Every admitted swarm peer is multiplexed: a chat channel ("it.network/harness-chat", opened by the initiator) carries messages; "Send random stream (MiB)" sends up to 1 GiB of random data on a new "it.network/harness-transfer" stream and both sides log the byte count and SHA-256 |
 | JS oracle | `tests/interop/protomux-3.13.1` (exact pins, `package-lock.json`) and `tests/interop/protomux-oracle.js`: generates the raw fixtures (`tests/IT.Network.Multiplexing.Tests/Fixtures/protomux-3.13.1.json`, hex) and runs a live uint24-framed TCP peer. Node.js is a test oracle only. CI installs it with `npm ci --ignore-scripts` |
 
-### Proposed defaults (not yet approved)
-`MaxFrameBytes` 64 KiB, `MaxChannels` 256, `MaxRemoteChannels` 256, `MaxPendingIncomingChannels` 32, `MaxProtocolNameBytes` 256, `MaxChannelIdBytes` 256, `MaxHandshakeBytes` 16 KiB, `ChannelReceiveBufferBytes` 1 MiB (must be at least `MaxFrameBytes`), `ChannelReceiveBufferMessages` 1024, `MaxQueuedSendFrames` 64, `MaxQueuedControlFrames` 1024, `CloseTimeout` 2 s. Streams: window 256 KiB. RPC: `MaxInFlight` 64, `MaxConcurrentHandlers` 64, `MaxMethodNameBytes` 128, `MaxErrorMessageBytes` 1024.
+### Defaults (approved by the owner 2026-12-15, decision 4)
+`MaxFrameBytes` 64 KiB, `MaxChannels` 256, `MaxRemoteChannels` 64, `MaxPendingIncomingChannels` 32, `MaxProtocolNameBytes` 256, `MaxChannelIdBytes` 256, `MaxHandshakeBytes` 16 KiB, `ChannelReceiveBufferBytes` 256 KiB (must be at least `MaxFrameBytes`), `ChannelReceiveBufferMessages` 1024, `MaxQueuedSendFrames` 64, `MaxQueuedControlFrames` 1024, `CloseTimeout` 2 s. Streams: window 256 KiB. RPC: `MaxInFlight` 64, `MaxConcurrentHandlers` 64, `MaxMethodNameBytes` 128, `MaxErrorMessageBytes` 1024.
 
 ### Commands and results
 | Command / platform | Result |
@@ -1172,7 +1172,8 @@ All six recommendations were accepted:
 | CI run 49444574594 (`7b54dfb`), all 10 jobs | **Success**, including macos-15 managed and osx-arm64 AOT (non-blocking): managed ubuntu-24.04 x64/arm64, windows-2025 and macos-15 (Multiplexing with the protomux oracle required), native linux-x64 and win-x64 (native, interop, harness), NativeAOT on four RIDs |
 
 ### Known limitations (not hidden)
-- **Head-of-line backpressure on raw channels.** A full channel receive queue stops reading the whole session (bounded memory, no message loss). `MuxStream` credit avoids this for streams; raw channel users must keep reading or use streams.
+- **Plain channels that are not read are closed (decision 5).** When a plain channel's receive buffer overflows, that channel alone is closed (`ChannelCloseReason.ReceiveBufferOverflow`); messages sent after the overflow are lost, and the application sees `LimitExceeded` after the buffered ones. Streams and RPC are bounded by their own credit and in-flight limits instead. An `RpcChannel` must wrap its channel as soon as it is opened or accepted; until then the channel is plain.
+- **Contact-record relay privacy (decision 3).** Peers answer `get` for any record they have cached, so a query reveals whether the answering peer has cached that record.
 - A request already dequeued by `AcceptRequestAsync` is the application's responsibility until accepted or rejected; listener disposal rejects only requests still queued.
 - If a paired open carries an oversized handshake, it is rejected, but the local outgoing channel stays `Opening` until the peer answers or the open is canceled.
 - RPC is not protomux-rpc wire-compatible; Protomux compatibility is claimed for framing, control messages and channel message layout only.
@@ -1186,9 +1187,31 @@ All six recommendations were accepted:
 | Cancellation, malformed frames, bounded queues and backpressure | Met | Multiplexer, stream and RPC tests above |
 | Legacy rejection | Met | SecureSession-only constructor (reflection test); plaintext JS Protomux peer refused by the secure listener |
 
-**Gate: implemented and tested; awaiting owner decisions** on the new wire formats and defaults. Phase 7 does not start until they are answered.
+### Owner decisions (2026-12-15)
+1. **B. Framing and control layout frozen, plus a session format byte.** Each side of a secure-session multiplexer first sends one byte, `Multiplexer.SessionFormatVersion` = 1, then Protomux 3.13.1 frames (uint24-LE length prefix, open/reject/close). Any other first byte fails the multiplexer with `ProtocolViolation`; a session that ends before it is a clean end. The internal raw constructor used only for the JS Protomux fixture and live tests sends no such byte, so those stay byte-identical to Protomux.
+2. **A. Negotiation v1, stream v1 and RPC v1 frozen** as specified in "Work completed".
+3. **A. Contact-record serving v1 frozen** ("it.network/contact-record", method "get", not found = 256). Peers serve any record they have cached (relay), with the privacy trade-off listed under Known limitations.
+4. **B. Defaults approved with two changes:** `ChannelReceiveBufferBytes` 256 KiB (was 1 MiB) and `MaxRemoteChannels` 64 (was 256). Everything else as proposed.
+5. **B. Plain-channel overflow closes only that channel**, and the session keeps flowing (replaces the head-of-line pause). Stream and RPC channels are created in wait mode: their pumps drain the channel eagerly and enforce credit or in-flight bounds, so a briefly full buffer pauses the read loop instead of closing an honest stream (for example, many tiny writes within the window). A pending (not yet accepted) incoming channel that overflows is rejected.
+6. **A. `SwarmPeer.Session` approved.** Its documentation now says to use the session directly or a multiplexer over it, never both.
 
-### Owner questions
+### Implementing the decisions (2026-12-15)
+- `Multiplexer`: session format byte (decision 1); `TryEnqueue` and per-channel overflow close (decision 5); `MuxStream` and `RpcChannel` use wait mode; new defaults (decision 4). Docs that called the formats and defaults proposals now call them frozen or approved.
+- **Remote-channel limit fix found while applying decision 4.** With `MaxRemoteChannels` at 64, the 100-channel test failed: the peer's opens that answer this side's own opens counted against the limit, and several peer opens over the limit in flight at once were a protocol violation (the peer skips identifiers this side rejected) instead of rejects. Now `MaxRemoteChannels` bounds only peer-initiated opens; answering opens are bounded by `MaxRemoteChannels + MaxChannels`; every open over its limit is rejected. The limit test now also sends three over-limit opens at once and checks each is rejected while both multiplexers stay up.
+- New tests: an overflowing plain channel is closed (reader drains 4 buffered messages, then `LimitExceeded`; sender sees `Remote`) while another channel keeps flowing; a stream with 200 one-byte writes over a 4-message channel buffer is not closed; the session format byte is sent first and a peer's byte 1 is accepted; bytes 0 and 2 fail with `ProtocolViolation`. The old backpressure test was replaced.
+
+| Command / platform | Result |
+|---|---|
+| `dotnet build IT.Network.slnx -c Release` (win-x64) | Success, 0 warnings |
+| `ITNET_REQUIRE_INTEROP=1 dotnet test --project tests/IT.Network.Multiplexing.Tests -c Release` (win-x64) | **58/58 passed**, 10 consecutive runs, 0 failures |
+| `dotnet test IT.Network.slnx -c Release --no-build` (win-x64) | 334 total, 282 passed, **0 failed**, 52 skipped (native/OpenSSL by design on this machine) |
+| WSL linux-x64: HyperDHT (`ITNET_REQUIRE_NATIVE=1`), Multiplexing, Swarm, Architecture (`ITNET_REQUIRE_INTEROP=1`) | 32/32, 58/58, 15/15, 4/4 passed, 0 skipped |
+| WSL linux-x64, `ITNET_REQUIRE_NATIVE=1` TestHarness tests | **17/17, 3 consecutive runs** |
+| CI | Pending for the decision commit |
+
+**Gate: owner decisions recorded and implemented; passes when CI is green on the decision commit.** Phase 7 does not start without the owner.
+
+### Owner questions (as asked)
 1. Freeze the Protomux-compatible framing and control layout as implemented (uint24-LE frames, Protomux 3.13.1 control messages)?
 2. Freeze negotiation handshake v1, stream protocol v1 (window, credit, end, abort) and RPC v1 as specified above?
 3. Freeze contact-record serving v1 ("it.network/contact-record", method "get", not-found 256)?
