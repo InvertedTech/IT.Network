@@ -300,6 +300,25 @@ namespace IT.HyperDHT.Native.Interop
         public static extern int hyperdht_relay_stats_aborts([NativeTypeName("hyperdht_t *")] hyperdht_s* dht);
 
         [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void hyperdht_relay_opts_default(hyperdht_relay_opts_t* opts);
+
+        [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: NativeTypeName("hyperdht_relay_t *")]
+        public static extern hyperdht_relay_s* hyperdht_relay_create([NativeTypeName("hyperdht_t *")] hyperdht_s* dht, [NativeTypeName("const hyperdht_relay_opts_t *")] hyperdht_relay_opts_t* opts);
+
+        [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int hyperdht_relay_check([NativeTypeName("hyperdht_relay_t *")] hyperdht_relay_s* relay, [NativeTypeName("const uint8_t[32]")] byte* remote_pk);
+
+        [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int hyperdht_relay_accept([NativeTypeName("hyperdht_relay_t *")] hyperdht_relay_s* relay, [NativeTypeName("const hyperdht_connection_t *")] hyperdht_connection_t* conn);
+
+        [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void hyperdht_relay_get_stats([NativeTypeName("hyperdht_relay_t *")] hyperdht_relay_s* relay, hyperdht_relay_stats_t* @out);
+
+        [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void hyperdht_relay_close([NativeTypeName("hyperdht_relay_t *")] hyperdht_relay_s* relay, [NativeTypeName("hyperdht_close_cb")] delegate* unmanaged[Cdecl]<void*, void> cb, void* userdata);
+
+        [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern int hyperdht_punch_stats_consistent([NativeTypeName("const hyperdht_t *")] hyperdht_s* dht);
 
         [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]

@@ -47,5 +47,29 @@ int main(void) {
   OFF(hyperdht_connection_t, raw_stream);
   OFF(hyperdht_connection_t, udx_socket);
   OFF(hyperdht_connection_t, _internal);
+  SZ(hyperdht_relay_opts_t);
+  OFF(hyperdht_relay_opts_t, max_sessions);
+  OFF(hyperdht_relay_opts_t, max_sessions_per_key);
+  OFF(hyperdht_relay_opts_t, max_pairs);
+  OFF(hyperdht_relay_opts_t, max_pairs_per_key);
+  OFF(hyperdht_relay_opts_t, max_pending_pairings);
+  OFF(hyperdht_relay_opts_t, pairing_timeout_ms);
+  OFF(hyperdht_relay_opts_t, idle_timeout_ms);
+  OFF(hyperdht_relay_opts_t, ban_duration_ms);
+  OFF(hyperdht_relay_opts_t, max_pair_bytes_per_sec);
+  OFF(hyperdht_relay_opts_t, max_relay_bytes_per_sec);
+
+  SZ(hyperdht_relay_stats_t);
+  OFF(hyperdht_relay_stats_t, sessions);
+  OFF(hyperdht_relay_stats_t, pending_pairings);
+  OFF(hyperdht_relay_stats_t, active_pairs);
+  OFF(hyperdht_relay_stats_t, pairs_total);
+  OFF(hyperdht_relay_stats_t, bytes_relayed);
+  OFF(hyperdht_relay_stats_t, sessions_refused);
+  OFF(hyperdht_relay_stats_t, pairs_refused);
+  OFF(hyperdht_relay_stats_t, pairs_closed_idle);
+  OFF(hyperdht_relay_stats_t, pairs_closed_rate);
+  OFF(hyperdht_relay_stats_t, bans);
+  OFF(hyperdht_relay_stats_t, saturated);
   return 0;
 }

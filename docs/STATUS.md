@@ -1312,3 +1312,33 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
   - a graceful close ends the stream and revokes tickets.
 - **Commands:** `dotnet test --project tests\IT.Network.Multiplexing.Tests -c Release --filter-class *ResumableSessionTests` passed 10/10 in 7 consecutive runs (~20 s each). The full suite with `ITNET_REQUIRE_INTEROP=1` gave 68 total, 0 failed, 0 skipped.
 - **One failure fixed:** `Only_secure_sessions_can_be_multiplexed` assumed a single constructor parameter type. It now also allows `ResumableSession` and asserts that it has no public constructors and can only be created over `SecureSession`.
+**7.3 Native blind-relay node (fork commit 8abc589, native/patches.md).**
+- New C API `hyperdht_relay_*`. A host listens with a normal HyperDHT server and hands each connection to `hyperdht_relay_accept`. The peers' SecretStream runs end to end through the relay, so the relay only forwards UDX packets.
+- **Decision 2 limits as implemented:**
+  - sessions, total (1024) and per client key (8);
+  - pairs, total (512) and per client key (16, pending plus active);
+  - pending pairings (1024);
+  - pairing timeout 15 s; idle timeout 60 s; bans of 60 s;
+  - per-pair and relay-wide rate caps, which default to unlimited and are set by the operator.
+- **Assumption (owner to confirm).** Native rate caps are enforced by measurement, not shaping.
+  - A pair that exceeds its sustained rate (with a 4 s burst allowance) is torn down, and the heavier sender's key is banned.
+  - While the relay-wide rate over a window of at least 1 s exceeds its cap, new pairs are refused.
+  - Shaping would need changes inside libudx; the .NET fallback relay will shape instead.
+- **Finding:** when the relay drops a pair, the peers are not notified. libudx relay streams send no destroy packet, so each peer learns of the loss through its own stream timeout (about 18 s on loopback). This matches JS relays. The migration manager's reconnect and recovery layer (7.2) absorbs the delay; faster detection needs a liveness probe and is not assumed.
+- **Tests** (`test/test_relay_node.cpp`, loopback testnet):
+  - a relayed 256 KiB echo is byte-exact, and the relay path is proven: the client's relay successes = 1, relay `pairs_total` = 1, and `bytes_relayed` >= 2 × payload;
+  - a peer destroy is forwarded through the relay;
+  - the idle timeout closes the pair, and traffic keeps it alive;
+  - the per-pair rate cap closes the pair and bans exactly one key;
+  - relay-wide saturation is set and then clears;
+  - the per-key session limit refuses the extra connection;
+  - options are validated;
+  - closing the relay with live sessions is clean.
+- **Commands (WSL Ubuntu, GCC 15.2):**
+  - `ctest -R RelayNode`: 6/6 passed.
+  - `ctest --repeat until-fail:10` over the relay tests: 41/41 passed.
+  - ASan/LSan/UBSan Debug build of `test_relay_node` and `test_blind_relay`: clean. The first sanitizer run found a leak, but only in the test (`hyperdht_server_t` handles never freed); fixed.
+  - Full `ctest -L unit`: 1186 tests, the same 6 environmental failures, no regressions.
+  - `native/verify-linux.sh`: exit 0, 106 exports, native tests 16/16. The ABI probe and `AbiLayoutTests` now cover both relay structs.
+  - Bindings regenerated (3 structs, 6 functions), with no other drift.
+- **Not verified locally:** the Windows clang-cl build, because Visual Studio is not installed on this machine. CI builds it.

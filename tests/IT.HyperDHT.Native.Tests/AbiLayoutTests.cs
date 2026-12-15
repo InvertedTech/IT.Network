@@ -30,6 +30,8 @@ public sealed unsafe class AbiLayoutTests
         Opts(managed);
         ConnectOpts(managed);
         Connection(managed);
+        RelayOpts(managed);
+        RelayStats(managed);
 
         // Alignment is checked natively only; every managed struct is sequential with natural alignment.
         var nativeComparable = native.Where(kv => !kv.Key.EndsWith(".align", StringComparison.Ordinal)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
@@ -93,5 +95,40 @@ public sealed unsafe class AbiLayoutTests
         m["hyperdht_connection_t.raw_stream"] = Off(p, &p->raw_stream);
         m["hyperdht_connection_t.udx_socket"] = Off(p, &p->udx_socket);
         m["hyperdht_connection_t._internal"] = Off(p, &p->_internal);
+    }
+
+    private static void RelayOpts(Dictionary<string, long> m)
+    {
+        hyperdht_relay_opts_t v = default;
+        var p = &v;
+        m["hyperdht_relay_opts_t.size"] = sizeof(hyperdht_relay_opts_t);
+        m["hyperdht_relay_opts_t.max_sessions"] = Off(p, &p->max_sessions);
+        m["hyperdht_relay_opts_t.max_sessions_per_key"] = Off(p, &p->max_sessions_per_key);
+        m["hyperdht_relay_opts_t.max_pairs"] = Off(p, &p->max_pairs);
+        m["hyperdht_relay_opts_t.max_pairs_per_key"] = Off(p, &p->max_pairs_per_key);
+        m["hyperdht_relay_opts_t.max_pending_pairings"] = Off(p, &p->max_pending_pairings);
+        m["hyperdht_relay_opts_t.pairing_timeout_ms"] = Off(p, &p->pairing_timeout_ms);
+        m["hyperdht_relay_opts_t.idle_timeout_ms"] = Off(p, &p->idle_timeout_ms);
+        m["hyperdht_relay_opts_t.ban_duration_ms"] = Off(p, &p->ban_duration_ms);
+        m["hyperdht_relay_opts_t.max_pair_bytes_per_sec"] = Off(p, &p->max_pair_bytes_per_sec);
+        m["hyperdht_relay_opts_t.max_relay_bytes_per_sec"] = Off(p, &p->max_relay_bytes_per_sec);
+    }
+
+    private static void RelayStats(Dictionary<string, long> m)
+    {
+        hyperdht_relay_stats_t v = default;
+        var p = &v;
+        m["hyperdht_relay_stats_t.size"] = sizeof(hyperdht_relay_stats_t);
+        m["hyperdht_relay_stats_t.sessions"] = Off(p, &p->sessions);
+        m["hyperdht_relay_stats_t.pending_pairings"] = Off(p, &p->pending_pairings);
+        m["hyperdht_relay_stats_t.active_pairs"] = Off(p, &p->active_pairs);
+        m["hyperdht_relay_stats_t.pairs_total"] = Off(p, &p->pairs_total);
+        m["hyperdht_relay_stats_t.bytes_relayed"] = Off(p, &p->bytes_relayed);
+        m["hyperdht_relay_stats_t.sessions_refused"] = Off(p, &p->sessions_refused);
+        m["hyperdht_relay_stats_t.pairs_refused"] = Off(p, &p->pairs_refused);
+        m["hyperdht_relay_stats_t.pairs_closed_idle"] = Off(p, &p->pairs_closed_idle);
+        m["hyperdht_relay_stats_t.pairs_closed_rate"] = Off(p, &p->pairs_closed_rate);
+        m["hyperdht_relay_stats_t.bans"] = Off(p, &p->bans);
+        m["hyperdht_relay_stats_t.saturated"] = Off(p, &p->saturated);
     }
 }
