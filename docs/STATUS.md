@@ -8,7 +8,8 @@
 | 4 Secure sessions | **Gate passed** (2026-12-14): protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey. Increments 1–2 implemented (BC provider, KeyUpdate rekey, admission limits, OpenSSL interop, BC review, harness). Owner-approved deferrals: tier-2 rekey (to migration/resumption) and delegation exchange | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
 | 6 Multiplexing | **Gate passed** (2026-12-15, owner decisions; CI run 49656436191): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. Framing (with a session format byte), negotiation, stream, RPC and contact-record v1 frozen; defaults approved | See Phase 6 below |
-| 7–8 | Pending | None |
+| 7 Adaptive connectivity | **In progress**: owner design decisions recorded (2026-12-15); implementation not started | See Phase 7 below |
+| 8 | Pending | None |
 
 ## Open gates
 - Phase 2 gate passed; CGNAT, cellular and symmetric NAT evidence remain pending opt-in tests. win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13).
@@ -21,6 +22,7 @@
 - Identity disclosure policy not separately approved; no additional concealment features.
 - Carried forward from Phase 5 (owner decisions 2026-12-14): LAN multicast (mDNS) discovery is a later item; serving signed contact records over the network moves to Phase 6 (multiplexed sessions, now implemented); the TLS 1.3 transient responder admission is accepted, and the Phase 6 mux read loop must read every session so rejected sessions close promptly (implemented and tested, see Phase 6).
 - Phase 6 owner decisions (2026-12-15, see Phase 6): wire formats frozen with a one-byte session format version, defaults approved (receive buffer 256 KiB, 64 remote channels), plain-channel overflow closes only that channel, `SwarmPeer.Session` approved.
+- Phase 7 owner decisions (2026-12-15, see Phase 7): native blind relay with a .NET fallback relay, open relays with limits, opt-in volunteer relays announced on a DHT topic, TLS 1.3 PSK resumption (`psk_dhe_ke`) subject to a BouncyCastle feasibility spike, automatic recovery of all channels. Still to freeze: .NET relay pairing format, PSK ticket format, channel sequencing format (session format version 2).
 
 For each phase record date, commit, commands, platform, passed/failed/skipped tests, blockers, decisions requiring approval and next action.
 
@@ -1218,3 +1220,45 @@ All six recommendations were accepted:
 4. Approve the proposed defaults listed above?
 5. Accept head-of-line backpressure for raw channels (streams use credit), or require per-channel credit for all channels?
 6. Approve the `SwarmPeer.Session` (`SecureSession`) public API addition?
+---
+
+## Phase 7: Adaptive connectivity
+
+### Owner decisions (2026-12-15)
+Questions asked one at a time with options and tradeoffs before any Phase 7 code was written.
+
+1. **Relay implementation: C.** The default is the native hyperdht-cpp blind relay. A .NET relay is the fallback: peers make raw HyperDHT connections to it, it pairs them by token and copies bytes, and the PQC TLS session runs end to end inside, so the relay cannot read payload.
+   - The native `BlindRelayServer` exists but is not wired to a live node and has no C API. That needs a fork patch plus an end-to-end native test before we rely on it (04-networking: verify native relay support first).
+   - The .NET pairing format needs an owner freeze before it ships.
+2. **Relay admission: A.** Relays are open to any client and protected by limits only:
+   - maximum concurrent pairs, in total and per client key;
+   - a pairing timeout (15 s, the native default) and an idle timeout;
+   - bandwidth caps per pair and per relay;
+   - temporary bans.
+3. **Volunteer relays: C.** Volunteers announce themselves on a well-known DHT topic. Relaying is off by default and the application must opt in explicitly. Volunteers become publicly discoverable, an abuse and privacy trade-off that must be documented, and their default limits are tight.
+4. **Resumption: C.** Resumption uses TLS 1.3 PSK resumption with a fresh hybrid key exchange (`psk_dhe_ke`); PSK-only `psk_ke` is rejected.
+   - Tickets are single-use, short-lived, and bound to the authenticated peer ID; expired or replayed tickets are rejected.
+   - Trade-off: a resumed connection is authenticated by the earlier hybrid session's secret rather than by fresh ML-DSA signatures. This is to be documented in 03-security.md.
+   - **Precondition:** a feasibility spike must show that BouncyCastle supports `psk_dhe_ke` with `SecP384r1MLKEM1024`. If it doesn't, work stops and the owner is asked; no silent substitution.
+   - This mechanism also carries the Phase 4 tier-2 rekey carry-forward.
+5. **Channel recovery: B.** Every multiplexed channel recovers automatically.
+   - Each channel uses sequence numbers and acknowledgements, with a bounded buffer of unacknowledged outbound data, and suppresses duplicates.
+   - Streams resume at the acknowledged offset. RPC re-sends only methods registered as idempotent; other in-flight calls fail with an "outcome unknown" error.
+   - This changes the frozen Phase 6 channel format, so the session format byte goes from 1 to 2. The new format needs an owner freeze.
+6. **Defaults approved:**
+   - recovery window: 30 s;
+   - unacknowledged buffer: 1 MiB per channel, 8 MiB per session;
+   - resumption ticket lifetime: 5 minutes.
+
+**Assumption (not separately asked):** the direct-upgrade policy. While a connection is relayed, holepunching is retried in the background with exponential backoff. On success, the session migrates to the direct path through resumption, and the relay path closes after the migration.
+
+### Implementation order
+1. Fork patch: C API to run `BlindRelayServer` on a node, with limits; end-to-end native relay test.
+2. IT.HyperDHT bindings: relayed connect, server relay-through, relay node.
+3. IT.Network.Relay app (Docker): configuration, health checks, limits.
+4. PSK resumption feasibility spike (gate for steps 6–7).
+5. .NET fallback relay and volunteer relays.
+6. Migration and resumption.
+7. Channel recovery (format version 2).
+8. Harness: relay selection, direct upgrade, migration events.
+9. Tests and CI evidence.
