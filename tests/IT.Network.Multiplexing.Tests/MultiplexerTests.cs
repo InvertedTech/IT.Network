@@ -189,9 +189,16 @@ public sealed class MultiplexerTests
 
         using var cts = new CancellationTokenSource(200);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => a.OpenChannelAsync("slow", cancellationToken: cts.Token));
-        // The canceled open sent a close, so the listener skips that request and only sees the next one.
+        // The canceled open sent a close: the listener skips the request if the close arrived first. If the request was
+        // already dequeued, accepting it yields a channel the peer has closed; it never becomes a usable channel.
         var next = a.OpenChannelAsync("slow", Utf8("next"), cancellationToken: Ct);
         var accepted = await listener.AcceptAsync(cancellationToken: Ct).WithTimeout();
+        if (accepted.Id.Length == 0)
+        {
+            await accepted.Completion.WithTimeout();
+            accepted = await listener.AcceptAsync(cancellationToken: Ct).WithTimeout();
+        }
+
         Assert.Equal("next", Text(accepted.Id));
         await next.WithTimeout();
         accepted.Close();
