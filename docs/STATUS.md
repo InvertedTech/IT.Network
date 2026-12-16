@@ -1401,3 +1401,52 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
   - Windows relay tests: 25 total, 22 passed, 3 skipped (they need native assets).
   - WSL `native/verify-linux.sh` at fork `5409131`: exit 0, 106 exports, relay app tests 25/25 with none skipped, every other suite passed.
   - WSL `ITNET_DOCKER=docker.exe native/docker-relay-test.sh`: "docker relay test passed", exit 0.
+
+#### 7.6: Adaptive connectivity (`IT.Network.Connectivity`)
+
+- **Path API (fork commit `ce34722`, native/patches.md):** `hyperdht_stream_path` reports a stream as direct, relayed, or relayed and then upgraded to direct in place. It is exposed as `HyperDhtStream.GetPathAsync` and `HyperDhtStreamPath`. This is read-only, with no wire change.
+  - Release native tests: `test_blind_relay` 46/46, `test_relay_node` 6/6, `test_relay_upgrade` 20/20 and `test_c_api` 32/32.
+  - The managed node and relay tests assert the path.
+- **`ResumableSession.MigrateAsync(ResumableReconnect, ct)` (initiator only):**
+  - It moves a live session to a transport opened by a delegate, which receives the latest resumption ticket exactly as a recovery would. The move is therefore a fresh resumed hybrid handshake.
+  - The old transport keeps carrying data until the new one is authenticated. If the dial fails, the session stays where it was.
+- **`AdaptiveConnector`, `AdaptiveConnection` and `AdaptiveListener` (src/IT.Network/Connectivity):**
+  - Paths are tried in a fixed order: direct first (15 s), then each configured dedicated relay in order (20 s each). Only transport failures move on to the next path: `HyperDhtException`, `IOException`, or a connect timeout.
+  - A handshake or identity failure is never retried over another path. This keeps a path-downgrade attacker from turning a security failure into a fallback.
+  - A resumed handshake must still authenticate the expected `PeerId`.
+  - While relayed, the connection checks every 5 s whether the transport upgraded itself in place. It also retries direct in the background: the first attempt after 30 s, doubling on each failure up to 15 min.
+  - A successful direct dial migrates the session with `MigrateAsync`, so bytes in flight are not lost.
+  - The events are `PathChanged` (Recovered, Migrated, TransportUpgraded) and `DirectUpgradeFailed`. Exceptions from handlers are caught and logged.
+  - The listener bounds the session count (1024), concurrent handshakes (64) and the accept backlog (64), and owns the ticket store.
+- **Assumptions (owner to confirm):**
+  - The backoff defaults above.
+  - A recovery from a relayed path tries the same relay first, then the other relays, and direct last. Otherwise a failed direct attempt (15 s) plus a dead relay (20 s) would exceed the 30 s default recovery window. The background upgrade looks for direct afterwards.
+  - `RelayIndex` is -1 on a direct path and also when the responder chose the relay itself.
+- **Code review (agent) found three issues, all fixed before commit:**
+  1. `MigrateAsync(connect)` held the attach gate while dialing (up to 15 s). A relay lost during an upgrade attempt could not recover until the dial ended. The dial now runs outside the gate, which is taken only to attach.
+  2. A failed migration dial discarded a ticket it never presented. Unused tickets are now kept, unless a newer one arrived or the session closed. The reconnect loop follows the same rule.
+     - The test now checks that the same ticket is used on the next move.
+     - A ticket consumed by a failed handshake is not reused; the next move does a full handshake.
+  3. The connection loop spun on a 1 ms wait while suspended once the upgrade time had passed. The upgrade deadline now applies only while connected.
+- **Bug found by the tests:** the C# expression `relayIndex < 0 ? null : Relays[i]` yields an empty `ReadOnlyMemory<byte>`, not a null `Nullable`. Every direct attempt therefore failed with "relay public key must be 32 bytes". It is fixed with an explicit nullable cast.
+- **Tests (`tests/IT.Network.Tests`, new, added to the solution and to `native/verify-linux.sh`):**
+  - Native, on a loopback testnet:
+    - A direct path is preferred.
+    - Relay fallback: the relay records 1 pair and at least 2 × the payload in bytes.
+    - A direct upgrade migrates a live 4 MiB transfer byte-exact, with a resumed ML-KEM-1024 hybrid handshake, and the relay's active pairs drop to 0.
+    - Failed upgrades back off while the session stays relayed and usable.
+    - Losing relay 0 recovers through relay 1 without losing bytes.
+    - No available path raises `IOException`, and options are validated.
+  - Managed malicious-relay theory: a recording TCP forwarder that flips a bit or replays a record.
+    - The recording contains no plaintext marker and no peer ID.
+    - Tampering fails the transport.
+    - The session recovers byte-exact over an honest path.
+  - ResumableSession: the migrate-with-connect test covers ticket retention, failure and success, and the other new test covers rejection for responders and closed sessions.
+- **Commands:**
+  - Windows `dotnet build IT.Network.slnx -c Release`: 0 warnings, 0 errors.
+  - Windows `tests/IT.Network.Multiplexing.Tests`: 70/70 in 3 consecutive runs.
+  - Windows `tests/IT.Network.Tests`: 8 total, 2 passed, 6 skipped (native assets are not present locally).
+  - WSL `native/verify-linux.sh` with `ITNET_REQUIRE_NATIVE=1` at fork `ce34722`: exit 0, 107 exports, every suite passed. `IT.Network.Tests` passed 8/8 with none skipped.
+  - WSL `IT.Network.Tests` alone with `ITNET_REQUIRE_NATIVE=1`: 8/8 in 2 further runs after the fixes, and 5/5 runs before them.
+  - Invalid run, recorded for honesty: one batch of 3 runs failed 6 tests in 1–3 ms each. WSL had cleared `/tmp`, so the run used a missing workspace. That batch is not counted; the full verify above regenerated the workspace.
+- **Still open in Phase 7:** the .NET fallback relay and volunteer relays (the pairing format needs an owner freeze); harness events for relay selection, direct upgrade and migration; `03-security.md` updates; and the gate assessment.
