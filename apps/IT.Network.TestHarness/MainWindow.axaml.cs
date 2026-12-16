@@ -19,6 +19,7 @@ internal sealed partial class MainWindow : Window
     private const int MaxLogLines = 500;
     private readonly RawNodeSession _session = new();
     private readonly SwarmSession _swarm;
+    private readonly ConnectivitySession _adaptive;
     private readonly IdentitySession _identity = new();
     private readonly Queue<string> _log = new();
     private readonly DispatcherTimer _stateTimer = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -29,6 +30,9 @@ internal sealed partial class MainWindow : Window
     {
         InitializeComponent();
         _swarm = new SwarmSession(_session);
+        _adaptive = new ConnectivitySession(_session);
+        _adaptive.Log += line => Dispatcher.UIThread.Post(() => AppendLog(line));
+        _adaptive.Changed += () => Dispatcher.UIThread.Post(RefreshControls);
         _session.Log += line => Dispatcher.UIThread.Post(() => AppendLog(line));
         _session.Changed += () => Dispatcher.UIThread.Post(RefreshControls);
         _swarm.Log += line => Dispatcher.UIThread.Post(() => AppendLog(line));
@@ -227,6 +231,51 @@ internal sealed partial class MainWindow : Window
     private async void OnSwarmDisconnectClicked(object? sender, RoutedEventArgs e) => await RunAsync("Disconnecting", async _ =>
         await SelectedSwarmPeer().Peer.DisposeAsync());
 
+    private async void OnStartAdaptiveClicked(object? sender, RoutedEventArgs e) => await RunAsync("Starting adaptive listener", ct =>
+        _adaptive.StartAsync(_identity.CopyKey(), HolepunchBox.IsChecked == true, ct));
+
+    private async void OnStopAdaptiveClicked(object? sender, RoutedEventArgs e) => await RunAsync("Stopping adaptive connectivity", _ => _adaptive.StopAsync());
+
+    private async void OnStartRelayClicked(object? sender, RoutedEventArgs e) => await RunAsync("Starting relay", ct => _adaptive.StartRelayAsync(false, ct));
+
+    private async void OnStartVolunteerClicked(object? sender, RoutedEventArgs e) => await RunAsync("Volunteering as relay", ct => _adaptive.StartRelayAsync(true, ct));
+
+    private async void OnStopRelayClicked(object? sender, RoutedEventArgs e) => await RunAsync("Stopping relay", _ => _adaptive.StopRelayAsync());
+
+    private async void OnRelayStatsClicked(object? sender, RoutedEventArgs e) => await RunAsync("Reading relay statistics", async ct =>
+    {
+        var s = await _adaptive.GetRelayStatisticsAsync(ct);
+        AppendLog(s is null ? "Relay statistics: no relay running" : "Relay statistics: " + s);
+    });
+
+    private async void OnFindVolunteersClicked(object? sender, RoutedEventArgs e) => await RunAsync("Finding volunteer relays", async ct =>
+    {
+        foreach (var key in await _adaptive.FindVolunteersAsync(ct))
+        {
+            AppendLog($"Volunteer relay {key}");
+        }
+    });
+
+    private void OnLocalDirectChanged(object? sender, RoutedEventArgs e) => _adaptive.AllowLocalDirect = LocalDirectBox.IsChecked == true;
+
+    private async void OnAdaptiveConnectClicked(object? sender, RoutedEventArgs e) => await RunAsync("Connecting (adaptive)", async ct =>
+        await _adaptive.ConnectAsync(AdaptiveRemoteKeyBox.Text ?? string.Empty, AdaptivePeerIdBox.Text ?? string.Empty, AdaptiveRelaysBox.Text ?? string.Empty,
+            UseVolunteersBox.IsChecked == true, DirectUpgradeBox.IsChecked == true, ct));
+
+    private async void OnAdaptiveSendClicked(object? sender, RoutedEventArgs e) => await RunAsync("Sending", async ct =>
+    {
+        var peer = SelectedAdaptivePeer();
+        var text = AdaptiveMessageBox.Text ?? string.Empty;
+        await ConnectivitySession.SendAsync(peer, text, ct);
+        AppendLog($"[adaptive] sent: {text}");
+    });
+
+    private async void OnAdaptiveDisconnectClicked(object? sender, RoutedEventArgs e) => await RunAsync("Disconnecting", async _ =>
+        await SelectedAdaptivePeer().DisposeAsync());
+
+    private AdaptivePeer SelectedAdaptivePeer() =>
+        AdaptivePeersList.SelectedItem as AdaptivePeer ?? throw new InvalidOperationException("Select an adaptive connection first.");
+
     private SwarmPeerItem SelectedSwarmPeer() =>
         SwarmPeersList.SelectedItem as SwarmPeerItem ?? throw new InvalidOperationException("Select a swarm peer first.");
 
@@ -314,6 +363,28 @@ internal sealed partial class MainWindow : Window
         _ = idle;
         RefreshConnections();
         RefreshSwarm(running);
+        RefreshAdaptive(running);
+    }
+
+    private void RefreshAdaptive(bool nodeRunning)
+    {
+        var adaptive = _adaptive.IsRunning;
+        var relay = _adaptive.RelayKey is not null;
+        StartAdaptiveButton.IsEnabled = nodeRunning && !adaptive && _identity.PeerId is not null;
+        HolepunchBox.IsEnabled = !adaptive;
+        StopAdaptiveButton.IsEnabled = adaptive || relay;
+        AdaptiveConnectButton.IsEnabled = adaptive;
+        StartRelayButton.IsEnabled = nodeRunning && !relay;
+        StartVolunteerButton.IsEnabled = nodeRunning && !relay;
+        StopRelayButton.IsEnabled = relay;
+        RelayStatsButton.IsEnabled = relay;
+        FindVolunteersButton.IsEnabled = nodeRunning;
+        AdaptiveKeyBox.Text = _adaptive.ListenKey ?? string.Empty;
+        RelayKeyBox.Text = _adaptive.RelayKey is { } key ? (_adaptive.IsVolunteering ? "volunteer " : "dedicated ") + key : string.Empty;
+        var selected = AdaptivePeersList.SelectedItem;
+        var peers = _adaptive.Peers;
+        AdaptivePeersList.ItemsSource = peers.ToList();
+        AdaptivePeersList.SelectedItem = peers.FirstOrDefault(p => ReferenceEquals(p, selected)) ?? peers.FirstOrDefault();
     }
 
     private void RefreshSwarm(bool nodeRunning)

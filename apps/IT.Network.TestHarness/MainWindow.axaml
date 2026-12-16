@@ -143,10 +143,47 @@
 
         <Border BorderBrush="SteelBlue" BorderThickness="1" Padding="10" CornerRadius="4">
           <StackPanel Spacing="6">
+            <TextBlock Text="Adaptive connectivity (direct, then relays; recovers and upgrades to direct; always post-quantum)" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="StartAdaptiveButton" Content="Start adaptive listener (uses the identity above)" Click="OnStartAdaptiveClicked" IsEnabled="False" />
+              <CheckBox x:Name="HolepunchBox" Content="Holepunching" IsChecked="True" />
+              <Button x:Name="StopAdaptiveButton" Content="Stop" Click="OnStopAdaptiveClicked" IsEnabled="False" />
+            </StackPanel>
+            <TextBox x:Name="AdaptiveKeyBox" IsReadOnly="True" PlaceholderText="Adaptive listen key (none)" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="StartRelayButton" Content="Run dedicated relay" Click="OnStartRelayClicked" IsEnabled="False" />
+              <Button x:Name="StartVolunteerButton" Content="Volunteer as relay (announced publicly)" Click="OnStartVolunteerClicked" IsEnabled="False" />
+              <Button x:Name="StopRelayButton" Content="Stop relay" Click="OnStopRelayClicked" IsEnabled="False" />
+              <Button x:Name="RelayStatsButton" Content="Relay statistics" Click="OnRelayStatsClicked" IsEnabled="False" />
+              <Button x:Name="FindVolunteersButton" Content="Find volunteers" Click="OnFindVolunteersClicked" IsEnabled="False" />
+            </StackPanel>
+            <TextBox x:Name="RelayKeyBox" IsReadOnly="True" PlaceholderText="Relay key of this node (none)" />
+            <TextBox x:Name="AdaptiveRemoteKeyBox" PlaceholderText="Remote adaptive listen key (hex)" />
+            <TextBox x:Name="AdaptivePeerIdBox" PlaceholderText="Expected remote peer ID" />
+            <TextBox x:Name="AdaptiveRelaysBox" PlaceholderText="Dedicated relay keys in order (hex, comma separated; optional)" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <CheckBox x:Name="UseVolunteersBox" Content="Use volunteer relays" />
+              <CheckBox x:Name="DirectUpgradeBox" Content="Upgrade to direct" IsChecked="True" />
+              <CheckBox x:Name="LocalDirectBox" Content="Allow LAN/loopback direct" IsChecked="True" IsCheckedChanged="OnLocalDirectChanged" />
+              <Button x:Name="AdaptiveConnectButton" Content="Connect" Click="OnAdaptiveConnectClicked" IsEnabled="False" />
+            </StackPanel>
+            <ListBox x:Name="AdaptivePeersList" Height="90" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox x:Name="AdaptiveMessageBox" PlaceholderText="Message (UTF-8)" Width="480" />
+              <Button x:Name="AdaptiveSendButton" Content="Send to selected" Click="OnAdaptiveSendClicked" />
+              <Button x:Name="AdaptiveDisconnectButton" Content="Disconnect selected" Click="OnAdaptiveDisconnectClicked" />
+            </StackPanel>
+            <TextBlock TextWrapping="Wrap" Foreground="Gray"
+                       Text="Relays forward ciphertext only but see both transport addresses, timing and volume. Volunteer relays are strangers: off by default. Clearing 'Allow LAN/loopback direct' forces relays on one machine; checking it again lets the next direct upgrade succeed." />
+          </StackPanel>
+        </Border>
+
+        <Border BorderBrush="SteelBlue" BorderThickness="1" Padding="10" CornerRadius="4">
+          <StackPanel Spacing="6">
             <TextBlock Text="Post-quantum secure sessions" FontWeight="SemiBold" />
             <TextBlock x:Name="SecureProviderText" TextWrapping="Wrap" />
             <TextBlock TextWrapping="Wrap" Foreground="Gray"
-                       Text="Trust: open policy (any authenticated peer; the initiator pins the expected peer ID). Symmetric rekey: TLS 1.3 KeyUpdate every 15 min or 1 GiB, or on demand. Periodic fresh hybrid handshakes, delegation exchange, migration, LAN (mDNS) discovery, multiplexing and relay: unavailable (not implemented)." />
+                       Text="Trust: open policy (any authenticated peer; the initiator pins the expected peer ID). Symmetric rekey: TLS 1.3 KeyUpdate every 15 min or 1 GiB, or on demand. Periodic fresh hybrid handshakes, delegation exchange and LAN (mDNS) discovery: unavailable (not implemented). Relays and migration: see Adaptive connectivity." />
           </StackPanel>
         </Border>
       </StackPanel>
