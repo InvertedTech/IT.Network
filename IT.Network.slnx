@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/apps/">
     <Project Path="apps/IT.HyperDHT.Bootstrap/IT.HyperDHT.Bootstrap.csproj" />
+    <Project Path="apps/IT.Network.Bench/IT.Network.Bench.csproj" />
     <Project Path="apps/IT.Network.NatProbe/IT.Network.NatProbe.csproj" />
     <Project Path="apps/IT.Network.Relay/IT.Network.Relay.csproj" />
     <Project Path="apps/IT.Network.TestHarness/IT.Network.TestHarness.csproj" />

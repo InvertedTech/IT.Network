@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>Headless benchmark and diagnostics runner: latency, throughput and memory of raw HyperDHT streams and PQC sessions on an isolated loopback network.</Description>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\IT.Network\IT.Network.csproj" />
+  </ItemGroup>
+
+</Project>

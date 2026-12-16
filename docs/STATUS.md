@@ -1589,8 +1589,25 @@ Not executed (not claimed): Windows `consumer-test.ps1 -SourceFeed` (needs a fee
 - Owner setup needed before the first release: create environments `github-packages` and `nuget-org` with required reviewers; reserve package IDs and configure the NuGet.org trusted publishing policy (repository InvertedTech/IT.Network, workflow `release.yml`, environment `nuget-org`); choose the license; set `ITNET_RELEASE_APPROVED`.
 - `actionlint` 1.7.12 (release binary, checksum verified): no findings for ci.yml and release.yml.
 
+### 8.4 Benchmarks and diagnostics export (implemented; local run recorded, CI smoke pending)
+
+- `apps/IT.Network.Bench`: headless runner on an isolated loopback network (own bootstrapper, two nodes in one process). Scenarios raw/pqc connect, 64-byte round trip and one-way throughput with receiver acknowledgement; one unmeasured warm-up per transport. Reports nearest-rank distributions, managed allocations per iteration, peak working set, heap, GC counts, session parameters, path and node counters. Markdown to stdout, optional JSON (`--json`, format 1). Exit codes 0/64/70.
+- The JSON report is the redacted diagnostics export: no keys, peer IDs, topics, certificates or addresses (`grep -ciE 'peer|publickey|address|<ipv4>:'` on the full report: 0). NatProbe remains the export for real-network NAT diagnostics.
+- CI: `native-linux-x64` runs `--quick` after the container tests, appends the Markdown to the job summary and uploads `bench-linux-x64` (JSON). It fails only when a scenario fails; there are no thresholds.
+- Local evidence (WSL Ubuntu 26.04.1, x64, 20 logical CPUs, .NET 10.0.16, workstation GC, natives from the local consumer feed built from ce34722; Release; default options; exit 0; elapsed 13.2 s; peak working set 118.8 MiB). Path Direct; PQC session TLS 1.3, TLS_AES_256_GCM_SHA384, SecP384r1MLKEM1024, mldsa87. One machine and run only, not a performance promise:
+
+  | Scenario | Unit | n | p50 | p90 | p99 | mean | alloc/iter |
+  |---|---|---|---|---|---|---|---|
+  | raw.connect | ms | 20 | 4.38 | 5.68 | 6.59 | 4.60 | 76.3 KiB |
+  | raw.round-trip | µs | 500 | 496 | 750 | 1308 | 518 | 4.4 KiB |
+  | raw.throughput | MiB/s | 5 | 123 | 131 | 131 | 119 | 32.6 MiB |
+  | pqc.connect | ms | 20 | 28.08 | 32.80 | 36.58 | 28.50 | 3.7 MiB |
+  | pqc.round-trip | µs | 500 | 701 | 1048 | 1375 | 714 | 21.3 KiB |
+  | pqc.throughput | MiB/s | 5 | 16.13 | 16.31 | 16.31 | 16.12 | 141.8 MiB |
+
+- Observation (not a release blocker, no change made): PQC throughput is about 7.6x lower than raw and allocates about 4.4 bytes of managed memory per payload byte, so the BouncyCastle TLS record path is the first optimisation candidate. Any change there needs the Phase 4 security tests to stay green.
+- `--connects 0` exits 64 with a usage message (Windows, verified).
 ### Remaining Phase 8 increments
-- 8.4 Benchmarks and performance report (throughput, latency, memory) and redacted diagnostics export.
 - 8.5 Security regression report (tests mapped to threats, vulnerable-package scan, native asset scan).
 - 8.6 README, platform support matrix, unsupported platforms, API documentation.
 - 8.7 Owner decisions listed above.
