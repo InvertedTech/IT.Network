@@ -7,6 +7,7 @@
 # libuv copy exists in the process (docs/evidence/phase1-upstream-audit.md, decision 3a).
 # libsodium is built from the pinned submodule as a static PIC archive and its symbols are hidden in
 # libhyperdht (--exclude-libs,ALL) so it cannot clash with another libsodium in the process.
+# Both libraries link with full RELRO (-z relro -z now); native/scan-native.py enforces it.
 set -euo pipefail
 
 out="${1:?output directory required}"
@@ -18,7 +19,7 @@ mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 
 cmake -S "$src/deps/libuv" -B "$work/libuv" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DLIBUV_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX="$work/prefix"
+  -DLIBUV_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX="$work/prefix" -DCMAKE_SHARED_LINKER_FLAGS='-Wl,-z,relro,-z,now'
 cmake --build "$work/libuv"
 cmake --install "$work/libuv"
 
@@ -40,7 +41,7 @@ fi
 
 cmake -S "$src" -B "$work/hyperdht" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
   -DHYPERDHT_BUILD_TESTS=OFF -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH='$ORIGIN' \
-  -DCMAKE_SHARED_LINKER_FLAGS='-Wl,--exclude-libs,ALL'
+  -DCMAKE_SHARED_LINKER_FLAGS='-Wl,--exclude-libs,ALL -Wl,-z,relro,-z,now'
 cmake --build "$work/hyperdht"
 cp "$work/hyperdht/libhyperdht.so" "$out/libhyperdht.so"
 cp -L "$work"/prefix/lib*/libuv.so.1 "$out/libuv.so.1"

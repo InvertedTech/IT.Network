@@ -62,10 +62,10 @@
       <None Include="@(ItNetNativeLicense->'$(IntermediateOutputPath)%(PackagePath)')" Pack="true" Visible="false" />
     </ItemGroup>
   </Target>
-  <!-- ItNetPackRids (native/pack.sh) restricts the package to the RIDs that were built and verified in this run. -->
+  <!-- ItNetPackRids (native/pack.sh) (separated by '+', because ';' and ',' split the -p switch) restricts the package to the RIDs that were built and verified in this run. -->
   <Target Name="ItNetFilterNativePackRids" BeforeTargets="_GetPackageFiles" Condition="'$(ItNetPackRids)' != ''">
     <ItemGroup>
-      <_ItNetUnrequestedNative Include="@(None)" Condition="'%(None.ItNetRid)' != '' and !$([System.String]::Copy(';$(ItNetPackRids);').Contains(';%(None.ItNetRid);'))" />
+      <_ItNetUnrequestedNative Include="@(None)" Condition="'%(None.ItNetRid)' != '' and !$([System.String]::Copy('+$(ItNetPackRids)+').Contains('+%(None.ItNetRid)+'))" />
       <None Remove="@(_ItNetUnrequestedNative)" />
     </ItemGroup>
     <Message Importance="high" Text="Not packing unrequested native asset: %(_ItNetUnrequestedNative.Identity)" Condition="'@(_ItNetUnrequestedNative)' != ''" />

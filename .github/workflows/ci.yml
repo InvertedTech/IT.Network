@@ -350,11 +350,34 @@ jobs:
           echo "RIDs: ${rids[*]}"
           native/pack.sh feed "$ITNET_VERSION_SUFFIX" "${rids[@]}"
 
+      # Fails on a writable+executable mapping, executable stack, missing full RELRO, ASLR or DEP, or a non-relative rpath.
+      - name: Native asset hardening scan
+        shell: bash
+        run: python3 native/scan-native.py native/artifacts | tee feed/native-scan.txt
+
+      # Fails on any known-vulnerable direct or transitive NuGet package (GitHub advisory database via nuget.org).
+      - name: Dependency vulnerability scan
+        shell: bash
+        run: |
+          dotnet package list --project IT.Network.slnx --vulnerable --include-transitive --format json > "$RUNNER_TEMP/vulnerable.json"
+          python3 - "$RUNNER_TEMP/vulnerable.json" <<'EOF' | tee feed/dependency-scan.txt
+          import json, sys
+          report = json.load(open(sys.argv[1], encoding='utf-8-sig'))
+          found = sorted({f"{p['path'].split('/')[-1]}: {x['id']} {x['resolvedVersion']}"
+                          for p in report['projects'] for f in p.get('frameworks', [])
+                          for x in f.get('topLevelPackages', []) + f.get('transitivePackages', []) if x.get('vulnerabilities')})
+          print(f"{len(report['projects'])} projects scanned against {', '.join(s for s in report['sources'] if s.startswith('http'))}")
+          for line in found:
+              print('VULNERABLE ' + line)
+          print(f"{len(found)} vulnerable packages")
+          sys.exit(1 if found or report.get('problems') else 0)
+          EOF
+
       - name: SBOM (CycloneDX)
         shell: bash
         run: |
           native/sbom.sh feed "${{ steps.version.outputs.version }}"
-          (cd feed && sha256sum ./*.cdx.json | sed 's# \./# #' >> SHA256SUMS && cat SHA256SUMS)
+          (cd feed && sha256sum ./*.cdx.json ./native-scan.txt ./dependency-scan.txt | sed 's# \./# #' >> SHA256SUMS && cat SHA256SUMS)
 
       - name: Upload feed
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1550,6 +1550,7 @@ Requirements: docs/phases/08.md, docs/06-release.md. Owner-gated items (not deci
 - Native jobs for win-x64, win-arm64 (windows-11-arm), linux-x64, linux-arm64 (ubuntu-24.04-arm), linux-musl-x64 and linux-musl-arm64 (pinned Alpine SDK container), osx-arm64 (macos-15) and osx-x64 (macos-15-intel). Every RID exports 107 `hyperdht_*` symbols and no `uv_`/`sodium_` symbols.
 - Full native suites ran on win-x64, win-arm64, linux-arm64, linux-musl-x64 and linux-musl-arm64: Native 16/16, HyperDHT 35 (8 JS-interop tests skipped on musl, no Node.js there), TestHarness 19/19, Security 30/30, Relay 25/25, IT.Network 9/9, Identity 78/78. Cryptography skipped 3 tests on x64 and 12 on arm64 and macOS (platform PQC provider unavailable on those runners; BouncyCastle path tested); skip reasons not yet reviewed.
 - **Failure found in the evidence:** on osx-arm64 and osx-x64 most native tests were skipped, not run (Native 4/16, HyperDHT 9/35, TestHarness 15/19, Security 28/30, Relay 24/25, IT.Network 2/9). Five test helpers still skipped every non-Linux, non-Windows OS before checking `ITNET_REQUIRE_NATIVE`. The guard was removed (NativeTestEnvironment, TestNetwork, RawNodeSessionTests, NatProbe ProbeTests, RelayTests). macOS is **not** claimed verified until a CI run executes these tests.
+- **macOS proof after the guard fix:** CI run 49728816029 (0d35dc9). osx-arm64 (macos-15) and osx-x64 (macos-15-intel) native jobs passed with every native suite actually running: Identity 78/78, Native 16/16, HyperDHT 35/35, TestHarness 19/19, NatProbe 30/30, Relay 25/25, IT.Network 9/9 (order and project list from `native/verify-unix.sh`). IT.Cryptography 13 passed, 12 skipped: every skip is a `dotnet-platform` provider case (ML-DSA-87, ML-KEM-1024, X25519), because .NET has no platform implementation of them on macOS; the bundled provider cases ran and passed. Managed macos-15: 320 passed, 75 skipped (native-dependent tests without native assets in that job), 0 failed.
 - macOS and win-arm64 stay non-blocking (hosted runner capacity, docs/STATUS.md Phase 1 CI).
 
 ### 8.2 Packaging, notices, SBOM and consumer tests (commit f748b4b and follow-up)
@@ -1571,8 +1572,9 @@ Commands and results (2026-12-15, executed):
 | `dotnet build IT.Network.slnx -c Release` | win-x64 | 0 warnings, 0 errors |
 
 CI run 49728201181 (f748b4b): **failed** in the linux-x64 binding drift check. `dotnet tool restore` on a cold cache reported that the cyclonedx package did not contain `dotnet-CycloneDX`, listing ClangSharp's command (the same manifest restored correctly in WSL with SDK 10.0.405). Fix: CycloneDX was removed from `dotnet-tools.json`; `native/sbom.sh` installs the pinned 6.3.2 into a private tool path.
+CI run 49728816029 (0d35dc9): binding drift passed and all 16 build and test jobs passed (every RID, including both macOS native jobs). The package job then **failed**: `native/pack.sh` passed the RID list as `-p:ItNetPackRids=a;b;...`, and MSBuild splits `-p` values on `;` and `,` (`MSB1006: Property is not valid. Switch: linux-musl-arm64`). Local runs had used one RID. Fixed by separating RIDs with `+` in pack.sh and the `ItNetFilterNativePackRids` target. Local check (Git Bash, Windows): packing 7 RIDs from CI artifacts passes validation (10 packages, exact RID set), a 2-RID subset passes with only those RIDs, and `sbom.sh` produces 16 components. The consumer matrix was skipped in that run and has not executed yet.
 
-Not executed (not claimed): Windows `consumer-test.ps1 -SourceFeed` (needs a feed with Windows assets; first run in CI), musl and arm64 consumer containers, macOS host consumer, the macOS native tests after the guard fix.
+Not executed (not claimed): Windows `consumer-test.ps1 -SourceFeed` (needs a feed with Windows assets; first run in CI), musl and arm64 consumer containers, macOS host consumer, the macOS native tests after the guard fix (since proved, see 8.1).
 
 ### 8.3 Release workflow (implemented; not run, it fails at its gate by design)
 
@@ -1607,7 +1609,24 @@ Not executed (not claimed): Windows `consumer-test.ps1 -SourceFeed` (needs a fee
 
 - Observation (not a release blocker, no change made): PQC throughput is about 7.6x lower than raw and allocates about 4.4 bytes of managed memory per payload byte, so the BouncyCastle TLS record path is the first optimisation candidate. Any change there needs the Phase 4 security tests to stay green.
 - `--connects 0` exits 64 with a usage message (Windows, verified).
+### 8.5 Security regression report and scans (implemented; CI proof pending)
+
+- Report: `docs/evidence/phase8-security-regression.md`. It maps every requirement in docs/03-security.md (primitives, identity, trust, sessions, resumption, relays, discovery, parsing bounds, native boundary) to named tests and lists the gaps for owner review:
+  - no coverage-guided fuzzing;
+  - no independent external review;
+  - no sanitizer run of the whole native suite in CI;
+  - no mobile runtime tests;
+  - no Windows CFG or Authenticode signing.
+- Dependency scan, Windows, 2026-12-16:
+  - `dotnet package list --project IT.Network.slnx --vulnerable --include-transitive`: 29 projects, 0 vulnerable;
+  - `--deprecated`: 0;
+  - `npm audit` on the 4 test-only oracles: 0.
+  - CI package job step "Dependency vulnerability scan" fails on any finding and publishes `dependency-scan.txt`. It was proved to fail on a probe referencing System.Text.Json 8.0.0 (2 high advisories, exit 1).
+- Native scan: new `native/scan-native.py`; CI package job step "Native asset hardening scan" publishes `native-scan.txt`. Both reports are listed in `SHA256SUMS`.
+  - First run on the CI artifacts of 7 RIDs found that glibc linux-x64 and linux-arm64 `libhyperdht.so` and `libuv.so.1` lacked BIND_NOW (partial RELRO). Exit 1, 4 of 14 files.
+  - Fixed in `native/build-linux.sh` (`-Wl,-z,relro,-z,now` for both libraries). The WSL linux-x64 rebuild from a clean clone at ce34722 shows `FLAGS_1 NOW`, passes the scan (0 failures), passes `inspect-linux.sh` (0 uv/sodium exports) and runs `IT.Network.Bench --quick`.
+  - The full native test suite on the new flags runs in CI (pending).
+  - musl, Windows and osx-arm64 passed unchanged. Windows has no CFG and no Authenticode signature (informational, owner decision on signing). osx-x64 is pending its CI artifact.
 ### Remaining Phase 8 increments
-- 8.5 Security regression report (tests mapped to threats, vulnerable-package scan, native asset scan).
 - 8.6 README, platform support matrix, unsupported platforms, API documentation.
 - 8.7 Owner decisions listed above.

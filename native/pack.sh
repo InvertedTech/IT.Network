@@ -27,7 +27,7 @@ projects=(IT.HyperDHT.Native IT.HyperDHT IT.Cryptography IT.Identity IT.Network.
 mkdir -p "$feed"
 for project in "${projects[@]}"; do
   dotnet pack "$root/src/$project" -c Release -p:IsPackable=true -p:VersionPrefix="$prefix" -p:VersionSuffix="$suffix" \
-    -p:ItNetPackRids="$(IFS=';'; echo "${rids[*]}")" -o "$feed" --nologo -v:q
+    -p:ItNetPackRids="$(IFS=+; echo "${rids[*]}")" -o "$feed" --nologo -v:q
 done
 
 args=()

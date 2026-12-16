@@ -22,6 +22,7 @@
 | `pack.sh` | Packs all ten packages (plus symbols) into a local feed with exactly the given RIDs' native assets, validates them and writes `SHA256SUMS` |
 | `validate-packages.py` | Package validator: layout, README, notices, native licenses, nuspec metadata (repository commit, dependency versions) and the exact RID set |
 | `sbom.sh` | CycloneDX SBOM: NuGet graph from the pinned `dotnet-CycloneDX` plus the bundled native components at their submodule commits |
+| `scan-native.py` | Hardening scan of shipped binaries (ELF full RELRO, NX stack, no W+X, `$ORIGIN` only; PE ASLR/DEP/high-entropy; Mach-O no W+X, relative rpaths); fails on policy violations |
 | `consumer-test.sh` | Restores, runs and publishes `tests/consumer` from a local feed in a clean pinned SDK container (Linux), or on the host (macOS, package layout only) |
 | `consumer-test.ps1` | The same on the Windows host (package layout only; the runner has the MSVC runtime) |
 
