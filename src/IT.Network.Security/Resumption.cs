@@ -13,7 +13,7 @@ namespace IT.Network.Security;
 /// </summary>
 public sealed class ResumptionTicket : IDisposable
 {
-    /// <summary>Ticket encoding version.</summary>
+    /// <summary>Ticket encoding version. Version 1 is frozen (owner decision 2026-12-15); any layout change needs a new version.</summary>
     public const byte FormatVersion = 1;
 
     /// <summary>Length of the random ticket identity sent in the clear in the ClientHello.</summary>

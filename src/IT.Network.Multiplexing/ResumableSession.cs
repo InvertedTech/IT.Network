@@ -135,7 +135,7 @@ public delegate ValueTask<SecureSession> ResumableReconnect(ResumptionTicket? ti
 /// recovers automatically.
 /// </summary>
 /// <remarks>
-/// <para>Wire format on each transport (version <see cref="FormatVersion"/>, proposed in docs/STATUS.md Phase 7): one byte
+/// <para>Wire format on each transport (version <see cref="FormatVersion"/>, frozen by the owner 2026-12-15; changes need a new version): one byte
 /// format, then a hello <c>kind(1) | session id(32) | received offset(uint64 LE)</c> from each side (initiator first;
 /// kinds 0 new, 1 resume, 2 accepted, 3 unknown session). Then records: <c>1 data: offset(uint64) | length(uint32) | bytes</c>
 /// (at most 64 KiB), <c>2 ack: offset(uint64)</c>, <c>3 ticket: length(uint16) | ticket</c> (responder to initiator),
