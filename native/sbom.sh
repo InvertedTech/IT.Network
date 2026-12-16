@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Writes a CycloneDX 1.7 SBOM (JSON) for the IT.Network packages to <out>/IT.Network.<version>.cdx.json: the NuGet
-# dependency graph from dotnet-CycloneDX (pinned in dotnet-tools.json) plus the native components bundled in
-# IT.HyperDHT.Native, with their pinned commits read from the checked-out submodules.
+# dependency graph from the CycloneDX .NET tool (pinned below, installed into a private tool path) plus the native
+# components bundled in IT.HyperDHT.Native, with their pinned commits read from the checked-out submodules.
 #
 # Usage: native/sbom.sh <out-dir> <version>
-# Requires: dotnet (tool restore), git, python3 and a recursive submodule checkout.
+# Requires: dotnet, network access to nuget.org (tool install), git, python3 and a recursive submodule checkout.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -12,8 +12,9 @@ out="$1"; version="$2"
 mkdir -p "$out"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 
-(cd "$root" && dotnet tool restore >/dev/null)
-(cd "$root" && dotnet dotnet-CycloneDX src/IT.Network/IT.Network.csproj --recursive --include-project-references \
+# Not in dotnet-tools.json: restoring it together with ClangSharpPInvokeGenerator failed once on a cold CI cache.
+dotnet tool install CycloneDX --version 6.3.2 --tool-path "$work/tools" >/dev/null
+(cd "$root" && "$work/tools/dotnet-CycloneDX" src/IT.Network/IT.Network.csproj --recursive --include-project-references \
   --exclude-filter Microsoft.NET.ILLink.Tasks --output "$work" --filename bom.json --output-format Json \
   --set-name IT.Network --set-version "$version" --set-type Library --disable-hash-computation >/dev/null)
 

@@ -1,0 +1,138 @@
+# Release: development builds to GitHub Packages, stable releases to NuGet.org (docs/06-release.md).
+#
+# Fails at the gate until the owner approves package names and ownership, the original-code license, credentials and
+# the release itself (docs/STATUS.md, Phase 8). Manual dispatch from main only; never runs on pull requests. The full
+# CI runs first (ci.yml as a reusable workflow), and its feed must contain every RID. Each publish job uses a protected
+# environment (configure required reviewers in the repository settings) and only the permission it needs.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: development (GitHub Packages, prerelease versions only) or stable (NuGet.org)
+        type: choice
+        options: [development, stable]
+        required: true
+      version:
+        description: Semantic version for every package, for example 0.1.0 or 0.1.0-preview.1
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Release gate (owner approvals, version, ref)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      prefix: ${{ steps.check.outputs.prefix }}
+      suffix: ${{ steps.check.outputs.suffix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check
+        id: check
+        shell: bash
+        env:
+          # Repository variable set by the owner once names, ownership, license, credentials and release are approved.
+          APPROVED: ${{ vars.ITNET_RELEASE_APPROVED }}
+          CHANNEL: ${{ inputs.channel }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          fail=0
+          if [ "$APPROVED" != "true" ]; then
+            echo "::error::Release not approved: repository variable ITNET_RELEASE_APPROVED is not 'true' (package names, ownership, license, credentials and release approval are open owner gates, docs/STATUS.md)"; fail=1
+          fi
+          if ! grep -Eq '<PackageLicense(Expression|File)>' src/Directory.Build.props; then
+            echo "::error::No package license metadata: the original-code license is an open owner gate"; fail=1
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases run from main only (ref $GITHUB_REF)"; fail=1
+          fi
+          semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-([0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*))?$'
+          if ! [[ "$VERSION" =~ $semver ]]; then
+            echo "::error::'$VERSION' is not a SemVer 2.0 version without build metadata"; fail=1
+          else
+            prefix="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"; suffix="${BASH_REMATCH[5]}"
+            if [ "$prefix" = "0.0.0" ]; then echo "::error::0.0.0 is reserved for CI builds"; fail=1; fi
+            if [ "$CHANNEL" = development ] && [ -z "$suffix" ]; then
+              echo "::error::Development builds must be prerelease versions (for example $prefix-dev.1)"; fail=1
+            fi
+            echo "prefix=$prefix" >> "$GITHUB_OUTPUT"; echo "suffix=$suffix" >> "$GITHUB_OUTPUT"
+          fi
+          exit $fail
+
+  build:
+    name: CI
+    needs: gate
+    uses: ./.github/workflows/ci.yml
+    with:
+      version-prefix: ${{ needs.gate.outputs.prefix }}
+      version-suffix: ${{ needs.gate.outputs.suffix }}
+
+  publish-development:
+    name: Publish to GitHub Packages
+    needs: build
+    if: inputs.channel == 'development'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: github-packages
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: feed
+
+      - name: Verify checksums
+        run: cd feed && sha256sum -c SHA256SUMS
+
+      - name: Push
+        env:
+          NUGET_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          dotnet nuget push "feed/*.nupkg" --source "https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER}/index.json" \
+            --api-key "$NUGET_TOKEN" --skip-duplicate --no-symbols
+
+  publish-stable:
+    name: Publish to NuGet.org
+    needs: build
+    if: inputs.channel == 'stable'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: nuget-org
+    permissions:
+      contents: read
+      # NuGet.org trusted publishing: a short-lived API key from GitHub OIDC, no stored NuGet secret.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: feed
+
+      - name: Verify checksums
+        run: cd feed && sha256sum -c SHA256SUMS
+
+      - name: NuGet.org login (trusted publishing)
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.ITNET_NUGET_USER }}
+
+      # The .snupkg symbol packages next to each .nupkg are pushed with it.
+      - name: Push
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "feed/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"

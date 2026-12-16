@@ -13,12 +13,14 @@ param(
     [string] $WorkDir = (Join-Path ([IO.Path]::GetTempPath()) "itnet-consumer-$PID"),
     # An existing feed (native/pack.sh, already validated) instead of packing here; its version suffix is -Suffix.
     [string] $SourceFeed,
-    [string] $Suffix = 'consumertest'
+    [string] $Suffix = 'consumertest',
+    # Full version of -SourceFeed (overrides 0.0.0-<Suffix>).
+    [string] $Version
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$version = "0.0.0-$Suffix"
+if (-not $Version) { $Version = "0.0.0-$Suffix" }
 $rid = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'win-arm64' } else { 'win-x64' }
 
 function Invoke-Checked([scriptblock] $Command) {

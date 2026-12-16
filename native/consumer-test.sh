@@ -9,6 +9,7 @@
 # Environment:
 #   ITNET_CONSUMER_FEED   an existing feed (native/pack.sh, version 0.0.0-$ITNET_CONSUMER_SUFFIX) instead of packing here
 #   ITNET_CONSUMER_SUFFIX version suffix of that feed (default consumertest)
+#   ITNET_CONSUMER_VERSION full package version of that feed (overrides 0.0.0-$ITNET_CONSUMER_SUFFIX)
 #   ITNET_CONSUMER_IMAGE  override the pinned image
 #   ITNET_CONSUMER_HOST=1 run on the host instead of a container (package layout only; the host is not clean). Implied
 #                         for osx-x64 and osx-arm64.
@@ -27,7 +28,7 @@ case "$rid" in
 esac
 image="${ITNET_CONSUMER_IMAGE:-$default_image}"
 suffix="${ITNET_CONSUMER_SUFFIX:-consumertest}"
-version="0.0.0-$suffix"
+version="${ITNET_CONSUMER_VERSION:-0.0.0-$suffix}"
 # Local overrides (e.g. WSL driving Docker Desktop): ITNET_DOCKER=docker.exe, ITNET_CONSUMER_WORK=<dir on a shared
 # drive> and ITNET_DOCKER_MOUNT=<the same dir as the Docker host sees it>. CI uses the defaults.
 docker="${ITNET_DOCKER:-docker}"

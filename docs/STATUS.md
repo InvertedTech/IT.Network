@@ -1552,7 +1552,7 @@ Requirements: docs/phases/08.md, docs/06-release.md. Owner-gated items (not deci
 - **Failure found in the evidence:** on osx-arm64 and osx-x64 most native tests were skipped, not run (Native 4/16, HyperDHT 9/35, TestHarness 15/19, Security 28/30, Relay 24/25, IT.Network 2/9). Five test helpers still skipped every non-Linux, non-Windows OS before checking `ITNET_REQUIRE_NATIVE`. The guard was removed (NativeTestEnvironment, TestNetwork, RawNodeSessionTests, NatProbe ProbeTests, RelayTests). macOS is **not** claimed verified until a CI run executes these tests.
 - macOS and win-arm64 stay non-blocking (hosted runner capacity, docs/STATUS.md Phase 1 CI).
 
-### 8.2 Packaging, notices, SBOM and consumer tests (uncommitted at time of writing; see the commit that adds this section)
+### 8.2 Packaging, notices, SBOM and consumer tests (commit f748b4b and follow-up)
 
 - `THIRD-PARTY-NOTICES.md`: hyperdht-cpp (LGPL-3.0, fork ce34722; replace or relink by swapping the shared library, loaded through `NativeLibrary`; static and iOS linking not provided), libudx (Apache-2.0, NOTICE reproduced), libsodium (ISC), libuv (MIT), BIP-39 wordlist (MIT), BouncyCastle and Microsoft.Extensions (MIT), platform runtime requirements (VC++ redistributable open; libstdc++/libgcc_s).
 - Every package contains README.md (src/PACKAGE-README.md, marked as a development build with unapproved names and license), THIRD-PARTY-NOTICES.md, XML docs, SourceLink and a snupkg. IT.HyperDHT.Native also contains `licenses/` (LGPL-3.0, GPL-3.0, libudx LICENSE and NOTICE, libsodium, libuv LICENSE and LICENSE-extra) and exactly the RIDs requested with `-p:ItNetPackRids` (others are removed by `ItNetFilterNativePackRids`). No license metadata is set (owner gate).
@@ -1570,11 +1570,26 @@ Commands and results (2026-12-15, executed):
 | `native/sbom.sh <dir> 0.0.0-local` | Windows, Git Bash | Passed: 16 components, IT.* at the package version, native components with licenses |
 | `dotnet build IT.Network.slnx -c Release` | win-x64 | 0 warnings, 0 errors |
 
+CI run 49728201181 (f748b4b): **failed** in the linux-x64 binding drift check. `dotnet tool restore` on a cold cache reported that the cyclonedx package did not contain `dotnet-CycloneDX`, listing ClangSharp's command (the same manifest restored correctly in WSL with SDK 10.0.405). Fix: CycloneDX was removed from `dotnet-tools.json`; `native/sbom.sh` installs the pinned 6.3.2 into a private tool path.
+
 Not executed (not claimed): Windows `consumer-test.ps1 -SourceFeed` (needs a feed with Windows assets; first run in CI), musl and arm64 consumer containers, macOS host consumer, the macOS native tests after the guard fix.
 
-### Remaining Phase 8 increments
+### 8.3 Release workflow (implemented; not run, it fails at its gate by design)
 
-- 8.3 Release workflow (GitHub Packages development builds, NuGet.org stable) behind a protected environment, disabled until the owner approves names, ownership, credentials and license.
+- `.github/workflows/release.yml`, manual dispatch only (`channel` development or stable, `version`). Never runs on pull requests or from refs other than main.
+- `gate` job fails unless all of these hold:
+  - the repository variable `ITNET_RELEASE_APPROVED` is `true` (set by the owner after approving names, ownership, license, credentials and the release);
+  - `src/Directory.Build.props` contains package license metadata;
+  - the version is SemVer 2.0 and not `0.0.0`;
+  - development releases are prereleases.
+- `build` calls `ci.yml` as a reusable workflow with the release version. In that mode every RID is required, consumer tests for macOS and win-arm64 block, and the concurrency group is separate from push CI.
+- `publish-development` (environment `github-packages`, only `packages: write`) verifies `SHA256SUMS` and pushes to GitHub Packages with `GITHUB_TOKEN` (no symbol packages, which GitHub Packages does not host).
+- `publish-stable` (environment `nuget-org`, only `id-token: write`) verifies checksums and pushes packages and symbols to NuGet.org with trusted publishing (`NuGet/login` v1.2.0 pinned by SHA, user from `vars.ITNET_NUGET_USER`). No stored NuGet secret.
+- Proposal (owner decision): one version for all ten packages per release. docs/06-release.md asks for semantic versioning per package; independent package versions can follow once the APIs stabilise.
+- Owner setup needed before the first release: create environments `github-packages` and `nuget-org` with required reviewers; reserve package IDs and configure the NuGet.org trusted publishing policy (repository InvertedTech/IT.Network, workflow `release.yml`, environment `nuget-org`); choose the license; set `ITNET_RELEASE_APPROVED`.
+- `actionlint` 1.7.12 (release binary, checksum verified): no findings for ci.yml and release.yml.
+
+### Remaining Phase 8 increments
 - 8.4 Benchmarks and performance report (throughput, latency, memory) and redacted diagnostics export.
 - 8.5 Security regression report (tests mapped to threats, vulnerable-package scan, native asset scan).
 - 8.6 README, platform support matrix, unsupported platforms, API documentation.
