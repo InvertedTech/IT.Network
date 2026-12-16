@@ -179,6 +179,40 @@ public sealed class AdaptiveConnectivityTests
     }
 
     [Fact]
+    public async Task Volunteer_relays_are_used_only_when_opted_in_and_withdraw_on_dispose()
+    {
+        NativeTestEnvironment.RequireNativeOrSkip();
+        await using var peers = await Peers.CreateAsync(relays: 0, forceRelay: true, volunteers: 1);
+        var volunteer = peers.Volunteers[0];
+        Assert.Equal(1, volunteer.Announcements);
+        var found = await VolunteerRelay.DiscoverAsync(peers.Network.Nodes[^1], 8, cancellationToken: Ct).WaitAsync(Timeout, Ct);
+        Assert.Equal(volunteer.Relay.PublicKey.ToArray(), Assert.Single(found).ToArray());
+        Assert.Empty(await VolunteerRelay.DiscoverAsync(peers.Network.Nodes[^1], 8, [volunteer.Relay.PublicKey], Ct).WaitAsync(Timeout, Ct));
+
+        // Off by default: with no dedicated relays and no direct path the connection fails.
+        await Assert.ThrowsAsync<IOException>(() => peers.ConnectAsync(peers.RelayOptions(directUpgrade: false)));
+        Assert.Equal(0, (await volunteer.Relay.GetStatisticsAsync(Ct)).PairsTotal);
+
+        await using (var connection = await peers.ConnectAsync(peers.RelayOptions(directUpgrade: false) with { UseVolunteerRelays = true }))
+        {
+            var server = await peers.Listener.AcceptAsync(Ct).WaitAsync(Timeout, Ct);
+            await using var _ = server;
+            Assert.Equal(ConnectionPath.Relayed, connection.Path);
+            Assert.Equal(RelayKind.Volunteer, connection.RelayKind);
+            Assert.Equal(-1, connection.RelayIndex);
+            Assert.Contains("MLKEM1024", connection.Session.Transport!.Parameters.KeyExchangeGroup, StringComparison.Ordinal);
+            const int length = 256 * 1024;
+            await TransferAsync(connection.Session, server, length);
+            var stats = await volunteer.Relay.GetStatisticsAsync(Ct);
+            Assert.Equal(1, stats.PairsTotal);
+            Assert.True(stats.BytesRelayed >= 2L * length, $"relayed {stats.BytesRelayed} bytes");
+        }
+
+        await volunteer.DisposeAsync().AsTask().WaitAsync(Timeout, Ct);
+        await WaitForAsync(async () => (await VolunteerRelay.DiscoverAsync(peers.Network.Nodes[^1], 8, cancellationToken: Ct)).Count == 0);
+    }
+
+    [Fact]
     public async Task No_path_fails_with_the_last_path_error_and_options_are_validated()
     {
         NativeTestEnvironment.RequireNativeOrSkip();
@@ -195,6 +229,7 @@ public sealed class AdaptiveConnectivityTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new AdaptiveConnector(peers.Network.Nodes[^1], key, provider, identity, new AdaptiveConnectionOptions { DirectConnectTimeout = TimeSpan.Zero }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new AdaptiveConnector(peers.Network.Nodes[^1], key, provider, identity,
             new AdaptiveConnectionOptions { InitialUpgradeDelay = TimeSpan.FromMinutes(2), MaxUpgradeDelay = TimeSpan.FromMinutes(1) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AdaptiveConnector(peers.Network.Nodes[^1], key, provider, identity, new AdaptiveConnectionOptions { MaxVolunteerRelays = 17 }));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => AdaptiveListener.StartAsync(peers.Network.Nodes[^1], key, provider, identity,
             new AdaptiveListenerOptions { MaxPendingHandshakes = 0 }, cancellationToken: Ct));
     }
@@ -242,7 +277,9 @@ public sealed class AdaptiveConnectivityTests
 
         public List<HyperDhtRelay> Relays { get; } = [];
 
-        public IReadOnlyList<ReadOnlyMemory<byte>> RelayKeys => [.. _relayKeys.Select(k => k.PublicKey)];
+        public List<VolunteerRelay> Volunteers { get; } = [];
+
+        public IReadOnlyList<ReadOnlyMemory<byte>> RelayKeys => [.. Relays.Select(r => r.PublicKey)];
 
         public IdentityKey ServerIdentity { get; } = IdentityKey.Generate();
 
@@ -254,9 +291,9 @@ public sealed class AdaptiveConnectivityTests
             set => _allowDirect = value;
         }
 
-        public static async Task<Peers> CreateAsync(int relays, bool forceRelay)
+        public static async Task<Peers> CreateAsync(int relays, bool forceRelay, int volunteers = 0)
         {
-            var network = await TestNetwork.CreateAsync(nodes: relays + 2);
+            var network = await TestNetwork.CreateAsync(nodes: relays + volunteers + 2);
             var peers = new Peers(network) { AllowDirect = !forceRelay };
             try
             {
@@ -267,13 +304,20 @@ public sealed class AdaptiveConnectivityTests
                     peers.Relays.Add(await network.Nodes[i].StartRelayAsync(key, cancellationToken: Ct).WaitAsync(Timeout, Ct));
                 }
 
+                for (var i = 0; i < volunteers; i++)
+                {
+                    var key = HyperDhtKeyPair.Generate();
+                    peers._relayKeys.Add(key);
+                    peers.Volunteers.Add(await VolunteerRelay.StartAsync(network.Nodes[relays + i], key, cancellationToken: Ct).WaitAsync(Timeout, Ct));
+                }
+
                 var listenerOptions = new AdaptiveListenerOptions
                 {
                     // Without holepunching only a local connection (when the initiator allows it) or a relay reaches the responder.
                     Server = new HyperDhtServerOptions { Holepunch = !forceRelay },
                     Session = SessionOptions,
                 };
-                peers.Listener = await AdaptiveListener.StartAsync(network.Nodes[relays], peers._serverKey, peers._provider, peers.ServerIdentity, listenerOptions,
+                peers.Listener = await AdaptiveListener.StartAsync(network.Nodes[relays + volunteers], peers._serverKey, peers._provider, peers.ServerIdentity, listenerOptions,
                     cancellationToken: Ct).WaitAsync(Timeout, Ct);
                 return peers;
             }
@@ -318,6 +362,11 @@ public sealed class AdaptiveConnectivityTests
             if (Listener is not null)
             {
                 await Listener.DisposeAsync().AsTask().WaitAsync(Timeout);
+            }
+
+            foreach (var volunteer in Volunteers)
+            {
+                await volunteer.DisposeAsync().AsTask().WaitAsync(Timeout);
             }
 
             foreach (var relay in Relays)

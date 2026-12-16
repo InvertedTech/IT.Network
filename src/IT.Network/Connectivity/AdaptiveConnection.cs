@@ -28,6 +28,7 @@ public sealed partial class AdaptiveConnection : IAsyncDisposable
     private HyperDhtStream? _stream;
     private ConnectionPath _path;
     private int _relayIndex;
+    private RelayKind _relayKind;
     private bool _migrating;
     private int _migrations;
     private int _upgradeAttempts;
@@ -47,6 +48,7 @@ public sealed partial class AdaptiveConnection : IAsyncDisposable
             _stream = info.Stream;
             _path = info.Path;
             _relayIndex = info.RelayIndex;
+            _relayKind = info.RelayKind;
         }
         else
         {
@@ -73,7 +75,10 @@ public sealed partial class AdaptiveConnection : IAsyncDisposable
         }
     }
 
-    /// <summary>The index in <see cref="AdaptiveConnectionOptions.Relays"/> of the relay in use, or -1 on a direct path.</summary>
+    /// <summary>
+    /// The index in <see cref="AdaptiveConnectionOptions.Relays"/> of the dedicated relay in use, or -1 on a direct path, a
+    /// volunteer relay or a relay chosen by the responder.
+    /// </summary>
     public int RelayIndex
     {
         get
@@ -81,6 +86,18 @@ public sealed partial class AdaptiveConnection : IAsyncDisposable
             lock (_sync)
             {
                 return _relayIndex;
+            }
+        }
+    }
+
+    /// <summary>The kind of relay in use (<see cref="RelayKind.None"/> on a direct path or a relay chosen by the responder).</summary>
+    public RelayKind RelayKind
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _relayKind;
             }
         }
     }
@@ -155,7 +172,7 @@ public sealed partial class AdaptiveConnection : IAsyncDisposable
                 {
                     if (await IsUpgradedInPlaceAsync(stream, token).ConfigureAwait(false))
                     {
-                        SetPath(ConnectionPath.Direct, -1, ConnectionPathChangeReason.TransportUpgraded, stream);
+                        SetPath(ConnectionPath.Direct, -1, RelayKind.None, ConnectionPathChangeReason.TransportUpgraded, stream);
                         continue;
                     }
 
@@ -255,20 +272,21 @@ public sealed partial class AdaptiveConnection : IAsyncDisposable
             Interlocked.Increment(ref _migrations);
         }
 
-        SetPath(info.Path, info.RelayIndex, migrating ? ConnectionPathChangeReason.Migrated : ConnectionPathChangeReason.Recovered, info.Stream);
+        SetPath(info.Path, info.RelayIndex, info.RelayKind, migrating ? ConnectionPathChangeReason.Migrated : ConnectionPathChangeReason.Recovered, info.Stream);
     }
 
-    private void SetPath(ConnectionPath path, int relayIndex, ConnectionPathChangeReason reason, HyperDhtStream stream)
+    private void SetPath(ConnectionPath path, int relayIndex, RelayKind relayKind, ConnectionPathChangeReason reason, HyperDhtStream stream)
     {
         lock (_sync)
         {
             _path = path;
             _relayIndex = relayIndex;
+            _relayKind = relayKind;
             _stream = reason == ConnectionPathChangeReason.TransportUpgraded ? null : stream;
         }
 
-        LogPathChanged(_logger, path, relayIndex, reason);
-        Raise(PathChanged, new ConnectionPathChangedEventArgs(path, relayIndex, reason));
+        LogPathChanged(_logger, path, relayKind, relayIndex, reason);
+        Raise(PathChanged, new ConnectionPathChangedEventArgs(path, relayIndex, relayKind, reason));
     }
 
     private void Raise<T>(EventHandler<T>? handler, T args)
@@ -283,8 +301,8 @@ public sealed partial class AdaptiveConnection : IAsyncDisposable
         }
     }
 
-    [LoggerMessage(EventId = 7103, Level = LogLevel.Information, Message = "Connection path is now {Path} (relay index {RelayIndex}, reason: {Reason})")]
-    private static partial void LogPathChanged(ILogger logger, ConnectionPath path, int relayIndex, ConnectionPathChangeReason reason);
+    [LoggerMessage(EventId = 7103, Level = LogLevel.Information, Message = "Connection path is now {Path} (relay kind {RelayKind}, relay index {RelayIndex}, reason: {Reason})")]
+    private static partial void LogPathChanged(ILogger logger, ConnectionPath path, RelayKind relayKind, int relayIndex, ConnectionPathChangeReason reason);
 
     [LoggerMessage(EventId = 7104, Level = LogLevel.Information, Message = "Direct upgrade attempt {Attempt} failed ({ErrorType}); retrying in {Delay}")]
     private static partial void LogUpgradeFailed(ILogger logger, int attempt, TimeSpan delay, string errorType);

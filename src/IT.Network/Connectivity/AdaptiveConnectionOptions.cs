@@ -14,6 +14,19 @@ public enum ConnectionPath
     Relayed = 1,
 }
 
+/// <summary>The kind of relay carrying a relayed path.</summary>
+public enum RelayKind
+{
+    /// <summary>No relay chosen by this side: a direct path, or a relay chosen by the responder.</summary>
+    None = 0,
+
+    /// <summary>A dedicated relay from <see cref="AdaptiveConnectionOptions.Relays"/>.</summary>
+    Dedicated = 1,
+
+    /// <summary>A volunteer relay discovered on <see cref="VolunteerRelay.Topic"/>.</summary>
+    Volunteer = 2,
+}
+
 /// <summary>Why <see cref="AdaptiveConnection.PathChanged"/> was raised.</summary>
 public enum ConnectionPathChangeReason
 {
@@ -30,18 +43,25 @@ public enum ConnectionPathChangeReason
 /// <summary>Data for <see cref="AdaptiveConnection.PathChanged"/>.</summary>
 public sealed class ConnectionPathChangedEventArgs : EventArgs
 {
-    internal ConnectionPathChangedEventArgs(ConnectionPath path, int relayIndex, ConnectionPathChangeReason reason)
+    internal ConnectionPathChangedEventArgs(ConnectionPath path, int relayIndex, RelayKind relayKind, ConnectionPathChangeReason reason)
     {
         Path = path;
         RelayIndex = relayIndex;
+        RelayKind = relayKind;
         Reason = reason;
     }
 
     /// <summary>The new path.</summary>
     public ConnectionPath Path { get; }
 
-    /// <summary>The index in <see cref="AdaptiveConnectionOptions.Relays"/> of the relay in use, or -1 on a direct path.</summary>
+    /// <summary>
+    /// The index in <see cref="AdaptiveConnectionOptions.Relays"/> of the dedicated relay in use, or -1 on a direct path, a
+    /// volunteer relay or a relay chosen by the responder.
+    /// </summary>
     public int RelayIndex { get; }
+
+    /// <summary>The kind of relay in use.</summary>
+    public RelayKind RelayKind { get; }
 
     /// <summary>The cause.</summary>
     public ConnectionPathChangeReason Reason { get; }
@@ -84,6 +104,16 @@ public sealed record AdaptiveConnectionOptions
 
     /// <summary>Time allowed for the transport connection through one relay. Defaults to 20 s.</summary>
     public TimeSpan RelayConnectTimeout { get; init; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// Also try volunteer relays discovered on <see cref="VolunteerRelay.Topic"/>, after the dedicated relays. Defaults to
+    /// false. Volunteers are strangers: they cannot read or alter payload (the hybrid session is end to end), but they see
+    /// both peers' transport keys, addresses and traffic volume, and may drop traffic.
+    /// </summary>
+    public bool UseVolunteerRelays { get; init; }
+
+    /// <summary>The most volunteer relays tried per connection attempt (1 to 16). Defaults to 3.</summary>
+    public int MaxVolunteerRelays { get; init; } = 3;
 
     /// <summary>Retry direct paths in the background while relayed, and migrate when one succeeds. Defaults to true.</summary>
     public bool DirectUpgrade { get; init; } = true;
@@ -137,6 +167,8 @@ public sealed record AdaptiveConnectionOptions
             throw new ArgumentOutOfRangeException(nameof(InitialUpgradeDelay), "Upgrade delays must be positive and MaxUpgradeDelay at least InitialUpgradeDelay.");
         }
 
+        ArgumentOutOfRangeException.ThrowIfLessThan(MaxVolunteerRelays, 1, nameof(MaxVolunteerRelays));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(MaxVolunteerRelays, 16, nameof(MaxVolunteerRelays));
         ArgumentNullException.ThrowIfNull(Security);
         ArgumentNullException.ThrowIfNull(Session);
         ArgumentNullException.ThrowIfNull(TimeProvider);
