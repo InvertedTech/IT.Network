@@ -9,7 +9,7 @@
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
 | 6 Multiplexing | **Gate passed** (2026-12-15, owner decisions; CI run 49656436191): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. Framing (with a session format byte), negotiation, stream, RPC and contact-record v1 frozen; defaults approved | See Phase 6 below |
 | 7 Adaptive connectivity | **Gate passed** (2026-12-15, owner decisions; CI run 49689262441): direct, dedicated-relay and opt-in volunteer paths over the native blind relay; PSK resumption (`psk_dhe_ke`) and recovery of all channels; live migration on direct upgrade; relay service and container; harness. Ticket v1 and recovery v2 frozen; .NET fallback relay deferred; Phase 7 defaults confirmed | See Phase 7 below |
-| 8 Production readiness | **In progress**: 8.1 native RID matrix (CI-proven; macOS native tests re-enabled), 8.2 packaging, notices, SBOM and clean-consumer tests | See Phase 8 below |
+| 8 Production readiness | **Blocked on owner decisions (8.7)**: 8.1-8.6 implemented and CI-proven (run 49731365612, all 25 jobs). Gate not passed: license, package IDs/ownership, credentials and release approval, mobile scope, VC++ runtime, glibc baseline, Windows signing, pre-1.0 assurance | See Phase 8 below |
 
 ## Open gates
 - Phase 2 gate passed; CGNAT, cellular and symmetric NAT evidence remain pending opt-in tests. win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13).
@@ -1655,5 +1655,41 @@ CI run 49731365612 (ff5caab): **all 25 jobs succeeded.**
   - osx-arm64 and osx-x64 (run 49731365612 artifact): minimum macOS 13.0.
   - Windows needs the VC++ 2015-2022 runtime (`VCRUNTIME140`, `MSVCP140`, plus `VCRUNTIME140_1` on x64) and the UCRT. Whether to bundle it is still open.
 - Not added: a hosted API site (docfx). It is optional and needs an owner decision on hosting.
-### Remaining Phase 8 increments
-- 8.7 Owner decisions listed above.
+### 8.7 Owner decisions (blocked; nothing decided by the agent)
+
+The Phase 8 gate cannot pass until the owner answers these. The questions were prepared for the owner on 2026-12-16. Recommendations are proposals, not decisions.
+
+1. **License of the original code.** The repository has an AGPL-3.0 `LICENSE` file from the initial commit, never confirmed.
+   - Options: MIT; Apache-2.0 (patent grant); LGPL-3.0 (matches hyperdht-cpp); MPL-2.0 (file-level copyleft); AGPL-3.0 (strong network copyleft, which also spreads to linking apps).
+   - All options are compatible with shipping hyperdht-cpp (LGPL-3.0) as a replaceable shared library.
+   - Proposal: Apache-2.0 for maximum reuse, or LGPL-3.0/MPL-2.0 if changes must flow back.
+   - Also needed: the copyright holder name.
+   - Unblocks: package license metadata (required by `release.yml`).
+2. **Package IDs and ownership.** Keep the ten `IT.*` IDs (short; the `IT.` prefix is generic and may be hard to reserve on NuGet.org) or move to a vendor prefix such as `InvertedTech.Network.*`.
+   - Which NuGet.org account or organisation owns them, and should a prefix reservation be requested?
+3. **Credentials, environments and release approval.**
+   - Create the `github-packages` and `nuget-org` environments with required reviewers.
+   - Configure the NuGet.org trusted publishing policy (InvertedTech/IT.Network, `release.yml`, `nuget-org`) and set `vars.ITNET_NUGET_USER`.
+   - Set `vars.ITNET_RELEASE_APPROVED=true` only when a release is approved.
+4. **Mobile scope.** The gate asks for mobile/AOT runtime tests.
+   - Options:
+     - (a) declare Android/iOS out of scope for 1.0, so the gate item becomes not applicable and desktop/server AOT smoke covers AOT;
+     - (b) add Android (arm64/x64 `.so`, emulator tests);
+     - (c) also add iOS, which needs static linking of an LGPL library. The current notice does not cover that, and it needs legal review.
+   - Proposal: (a).
+5. **VC++ runtime on Windows.** The DLLs import `VCRUNTIME140`/`MSVCP140` (and `VCRUNTIME140_1` on x64).
+   - Options:
+     - (a) document the VC++ 2015-2022 redistributable as a prerequisite (current state);
+     - (b) bundle the app-local runtime DLLs, which is allowed by Microsoft's redistribution terms but needs a notice;
+     - (c) link the CRT statically (`/MT`), which changes the build and needs re-verification.
+   - Proposal: (a) for 1.0.
+6. **glibc baseline.** The Linux glibc assets need glibc 2.38 (built on ubuntu-24.04), which excludes Ubuntu 22.04, Debian 12 and RHEL 9.
+   - Options: (a) accept and document (current state); (b) build in an older pinned container (for example a glibc 2.28 manylinux-style image) to support older distributions, which is a build-environment change.
+7. **Versioning.** One version for all ten packages per release (current `release.yml` proposal), or per-package SemVer as docs/06-release.md describes.
+8. **Assurance before 1.0.**
+   - Windows CFG and Authenticode signing (certificate needed).
+   - Coverage-guided fuzzing of the parsers (framing, Protomux, contact records, key files).
+   - An independent external security review.
+   - Which of these must happen before the first stable release? Gaps are listed in `docs/evidence/phase8-security-regression.md`.
+### Remaining Phase 8 work
+- Apply the owner's 8.7 answers (license metadata, IDs, environments, possible build changes), then run `release.yml` for a development release and record the evidence. No release has been run.
