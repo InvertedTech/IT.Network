@@ -1533,7 +1533,7 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
 | Duplicate suppression and safe recovery | `Duplicates_are_dropped_and_gaps_fail_the_session`, `Concurrent_migrations_and_transport_loss_keep_the_stream_intact`, `Losing_the_relay_recovers_through_the_next_relay_without_losing_bytes`, `Unknown_session_after_responder_restart_fails_fast_as_transport_lost` | Passed |
 | Non-idempotent RPC not blindly replayed | `Rpc_in_flight_during_transport_loss_runs_exactly_once`, `Expired_recovery_window_reports_unknown_outcome_without_replay`, `RpcAndNegotiationTests.A_closed_channel_fails_pending_calls_without_replaying_them` | Passed |
 
-- **Technical gate:** every item passed with the evidence above. CI for the final commits is recorded below once it completes.
+- **Technical gate:** every item passed with the evidence above. CI run 49689262441 for f5e3d88 (it contains aa645c4 and 45e9a79) passed every required job: both native jobs, managed ubuntu x64 and arm64 and windows, and the three AOT jobs. macOS managed passed (non-blocking); macOS AOT was still queued (non-blocking).
 - **Not yet complete; owner decisions needed before Phase 7 is marked complete:**
   1. Freeze ticket format v1 and resumable-session recovery format v2.
   2. Whether the .NET fallback relay from decision 1 is still required now that the native relay is verified end to end. If it is, its pairing format needs a freeze.
