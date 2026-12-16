@@ -28,7 +28,7 @@ for release yet; see the
 
 `IT.HyperDHT.Native` ships native assets for `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `linux-musl-x64`,
 `linux-musl-arm64`, `osx-x64` and `osx-arm64`, but only for the RIDs that each build verified. The
-[platform support matrix](https://github.com/InvertedTech/IT.Network/blob/main/docs/STATUS.md) lists the verification
+[platform support matrix](https://github.com/InvertedTech/IT.Network/blob/main/docs/platforms.md) lists the verification
 level of each RID. Android and iOS are not supported.
 
 ## Licenses

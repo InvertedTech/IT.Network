@@ -1,0 +1,51 @@
+# Platform support matrix
+
+The target framework is `net10.0` (SDK pinned in `global.json`). Native assets come from the hyperdht-cpp fork (`native/hyperdht-cpp`, LGPL-3.0) and ship in the `IT.HyperDHT.Native` package. Evidence for every row is in `docs/STATUS.md` (Phase 1 CI, Phase 8.1, 8.2 and 8.5).
+
+The package names and the license of the original code are not approved yet (see `docs/STATUS.md`). This matrix describes development builds, not a supported release.
+
+## Runtime identifiers
+
+| RID | CI runner | Native build and full native test suite | Clean-consumer package test | Native AOT smoke | CI level |
+|---|---|---|---|---|---|
+| `linux-x64` | ubuntu-24.04 | Yes, plus JS interop and the bench quick run | Yes (pinned SDK container) | Yes | Blocking |
+| `linux-arm64` | ubuntu-24.04-arm | Yes, plus JS interop | Yes (pinned SDK container) | Yes | Blocking |
+| `linux-musl-x64` | ubuntu-24.04 (pinned Alpine SDK container) | Yes; JS interop tests skipped (no Node.js in the container) | Yes (pinned Alpine container) | No | Blocking |
+| `linux-musl-arm64` | ubuntu-24.04-arm (pinned Alpine SDK container) | Yes; JS interop tests skipped | Yes (pinned Alpine container) | No | Blocking |
+| `win-x64` | windows-2025 | Yes | Yes (host) | Yes | Blocking |
+| `win-arm64` | windows-11-arm | Yes | Yes (host) | No | Non-blocking |
+| `osx-arm64` | macos-15 | Yes | Yes (host) | Yes | Non-blocking |
+| `osx-x64` | macos-15-intel | Yes | Yes (host) | No | Non-blocking |
+
+Blocking means the package job refuses to build a feed without that RID. A non-blocking RID only goes into the feed when its native job succeeds. macOS and win-arm64 are non-blocking because of hosted-runner capacity, not because of known defects.
+
+On macOS, the `dotnet-platform` cryptography provider cases are skipped because .NET has no platform ML-DSA, ML-KEM or X25519 there. The bundled provider is tested instead.
+
+## Minimum runtime requirements of the native assets
+
+These values were measured from the CI-built binaries (symbol versions, PE imports, Mach-O `LC_BUILD_VERSION`).
+
+| Platform | Requirement | Notes |
+|---|---|---|
+| glibc Linux (x64, arm64) | glibc 2.38, libstdc++ with GLIBCXX_3.4.31 and CXXABI_1.3.9, libgcc_s | Built on Ubuntu 24.04, so for example Ubuntu 24.04+ and Debian 13+ work. Ubuntu 22.04, Debian 12 and RHEL 9 are **not** supported by these binaries. |
+| musl Linux (x64, arm64) | libstdc++ and libgcc from the Alpine release used by the pinned SDK container | Tested only in that container. |
+| Windows (x64, arm64) | Microsoft Visual C++ 2015-2022 runtime (`VCRUNTIME140.dll`, `MSVCP140.dll`, plus `VCRUNTIME140_1.dll` on x64) and the Universal CRT | The runtime is not bundled; whether to bundle it or require it is an open owner decision. |
+| macOS (arm64, x64) | macOS 13.0 (`MACOSX_DEPLOYMENT_TARGET` in `native/build-macos.sh`) | The libraries only have ad hoc signatures. |
+
+libsodium is statically linked. `libuv` and `libhyperdht` are shared libraries, so the LGPL component can be replaced (see `THIRD-PARTY-NOTICES.md`).
+
+## Hardening
+
+`native/scan-native.py` checks every packaged native asset in the CI `package` job. Linux assets have full RELRO (RELRO plus BIND_NOW), a non-executable stack, no writable and executable segment and no TEXTREL. Windows DLLs have ASLR, DEP and high-entropy VA, but no CFG and no Authenticode signature (both open). See `docs/evidence/phase8-security-regression.md`.
+
+## Not supported
+
+| Platform | Status |
+|---|---|
+| Android, iOS, Mac Catalyst | Not built or tested. Mobile scope is an open owner decision (Phase 8 gate). iOS would need static linking, which the LGPL notice does not cover. |
+| 32-bit (`win-x86`, `linux-arm`, `linux-x86`) | Not built. |
+| Browser / WASM | Not possible: HyperDHT needs UDP sockets. |
+| FreeBSD and other Unix | Not built. |
+| .NET versions before 10 | Not targeted. |
+
+On an unsupported RID, `HyperDhtNativeLibrary.TryLoad()` reports the failure (`IsLoaded == false` with a reason), and `HyperDhtNativeLibrary.EnsureLoaded()` (used before native operations) throws `HyperDhtNativeUnavailableException` instead of simulating success.

@@ -1627,6 +1627,29 @@ Not executed (not claimed): Windows `consumer-test.ps1 -SourceFeed` (needs a fee
   - Fixed in `native/build-linux.sh` (`-Wl,-z,relro,-z,now` for both libraries). The WSL linux-x64 rebuild from a clean clone at ce34722 shows `FLAGS_1 NOW`, passes the scan (0 failures), passes `inspect-linux.sh` (0 uv/sodium exports) and runs `IT.Network.Bench --quick`.
   - The full native test suite on the new flags runs in CI (pending).
   - musl, Windows and osx-arm64 passed unchanged. Windows has no CFG and no Authenticode signature (informational, owner decision on signing). osx-x64 is pending its CI artifact.
+### 8.6 Documentation
+
+- `README.md` rewritten. It replaces the old implementation-package text, which also had broken quotes. It now covers:
+  - what the stack is, with Node.js only as a test oracle;
+  - development status and the owner-blocked items;
+  - the packages;
+  - a quick start shortened from `tests/consumer/Program.cs`;
+  - build and test commands, the native verify scripts, the apps and the documentation index;
+  - API docs: XML docs and SourceLink in every package, no hosted site yet;
+  - license status: an AGPL-3.0 `LICENSE` exists, but the original-code license is not confirmed by the owner;
+  - private vulnerability reporting.
+- New `docs/platforms.md` lists, per RID:
+  - the CI runner and the test level (native suite, clean consumer, AOT smoke);
+  - blocking or non-blocking;
+  - minimum runtime requirements measured from the CI-built binaries (symbol versions, PE imports, Mach-O `LC_BUILD_VERSION`);
+  - the hardening state;
+  - unsupported platforms: Android, iOS, Mac Catalyst, 32-bit, browser/WASM, FreeBSD, .NET before 10.
+- `src/PACKAGE-README.md` now links the platform matrix instead of STATUS.
+- **Finding:** the glibc assets require glibc 2.38, GLIBCXX_3.4.31 and CXXABI_1.3.9, because they are built on ubuntu-24.04. Ubuntu 22.04, Debian 12 and RHEL 9 therefore cannot load them.
+  - Documented in the platform matrix.
+  - Not changed: lowering the baseline means building in an older container. That is a build-environment change for the owner to decide.
+  - osx-arm64: minimum macOS 13.0 (SDK 15.5).
+  - Windows needs the VC++ 2015-2022 runtime (`VCRUNTIME140`, `MSVCP140`, plus `VCRUNTIME140_1` on x64) and the UCRT. Whether to bundle it is still open.
+- Not added: a hosted API site (docfx). It is optional and needs an owner decision on hosting.
 ### Remaining Phase 8 increments
-- 8.6 README, platform support matrix, unsupported platforms, API documentation.
 - 8.7 Owner decisions listed above.
