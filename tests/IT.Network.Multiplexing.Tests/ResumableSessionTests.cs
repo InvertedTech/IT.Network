@@ -208,7 +208,9 @@ public sealed class ResumableSessionTests : IAsyncDisposable
         await write.WithTimeout();
         await read.WithTimeout();
         Assert.Equal(data, received);
-        Assert.True(client.Recoveries >= 1);
+
+        // The transfer can finish before the kill, so the recovery it forces may still be running.
+        await WaitForAsync(() => client.Recoveries >= 1 && client.State == ResumableSessionState.Connected);
     }
 
     [Fact]
@@ -345,7 +347,9 @@ public sealed class ResumableSessionTests : IAsyncDisposable
         await write.WithTimeout();
         await read.WithTimeout();
         Assert.Equal(data, received);
-        Assert.True(client.Recoveries >= 1);
+
+        // The transfer can finish before the kill, so the recovery it forces may still be running.
+        await WaitForAsync(() => client.Recoveries >= 1 && client.State == ResumableSessionState.Connected);
     }
 
     [Fact]

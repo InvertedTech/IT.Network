@@ -1449,4 +1449,7 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
   - WSL `native/verify-linux.sh` with `ITNET_REQUIRE_NATIVE=1` at fork `ce34722`: exit 0, 107 exports, every suite passed. `IT.Network.Tests` passed 8/8 with none skipped.
   - WSL `IT.Network.Tests` alone with `ITNET_REQUIRE_NATIVE=1`: 8/8 in 2 further runs after the fixes, and 5/5 runs before them.
   - Invalid run, recorded for honesty: one batch of 3 runs failed 6 tests in 1–3 ms each. WSL had cleared `/tmp`, so the run used a missing workspace. That batch is not counted; the full verify above regenerated the workspace.
-- **Still open in Phase 7:** the .NET fallback relay and volunteer relays (the pairing format needs an owner freeze); harness events for relay selection, direct upgrade and migration; `03-security.md` updates; and the gate assessment.
+- **CI for 36eca75 (run 49677047599) failed:** `Concurrent_migrations_and_transport_loss_keep_the_stream_intact` failed on ubuntu-24.04 at `Assert.True(client.Recoveries >= 1)`. Every other job passed.
+  - Cause: a test race. The 3 MiB transfer can finish before the 50 ms transport kill, and the assertion then runs before the recovery that the kill forces.
+  - The test now waits (bounded) for the recovery and the Connected state. The product code is unchanged.
+  - Windows `ResumableSessionTests`: 12/12 in 5 consecutive runs.- **Still open in Phase 7:** the .NET fallback relay and volunteer relays (the pairing format needs an owner freeze); harness events for relay selection, direct upgrade and migration; `03-security.md` updates; and the gate assessment.
