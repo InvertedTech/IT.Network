@@ -340,6 +340,100 @@ public sealed partial class ResumableSession : Stream
         }
     }
 
+    /// <summary>
+    /// Moves the session to a transport opened by <paramref name="connect"/>, which receives the latest resumption ticket
+    /// (or null) exactly as a recovery would, so the move uses a fresh resumed handshake when a ticket is available. A
+    /// ticket the handshake consumed is gone even if the move fails; one left unused by a failed
+    /// <paramref name="connect"/> is kept for later recoveries. The current transport keeps carrying data while the new one
+    /// is opened and authenticated, and recovery of a lost transport is not blocked while <paramref name="connect"/> runs;
+    /// if it fails the session stays on its transport. Initiator only.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The session is closed.</exception>
+    public async Task MigrateAsync(ResumableReconnect connect, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connect);
+        if (!IsInitiator)
+        {
+            throw new InvalidOperationException("Only the initiator migrates a resumable session.");
+        }
+
+        var ticket = TakeTicket(throwIfClosed: true);
+        SecureSession transport;
+        try
+        {
+            transport = await connect(ticket, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            ReturnTicket(ticket);
+            throw;
+        }
+
+        ticket?.Dispose();
+        try
+        {
+            await _attachGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await transport.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        try
+        {
+            await ResumeOnAsync(transport, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _attachGate.Release();
+        }
+    }
+
+    // Takes the latest usable ticket (null if none or expired). Under _sync so concurrent movers never share one.
+    private ResumptionTicket? TakeTicket(bool throwIfClosed)
+    {
+        ResumptionTicket? ticket;
+        lock (_sync)
+        {
+            if (throwIfClosed)
+            {
+                ObjectDisposedException.ThrowIf(_state == ResumableSessionState.Closed, this);
+            }
+
+            ticket = _ticket;
+            _ticket = null;
+        }
+
+        if (ticket is { IsConsumed: false } && ticket.ExpiresAt <= _options.TimeProvider.GetUtcNow())
+        {
+            ticket.Dispose();
+            ticket = null;
+        }
+
+        return ticket;
+    }
+
+    // Keeps a ticket that a failed dial never presented, unless a newer one arrived or the session closed.
+    private void ReturnTicket(ResumptionTicket? ticket)
+    {
+        if (ticket is null)
+        {
+            return;
+        }
+
+        lock (_sync)
+        {
+            if (!ticket.IsConsumed && _ticket is null && _state != ResumableSessionState.Closed)
+            {
+                _ticket = ticket;
+                return;
+            }
+        }
+
+        ticket.Dispose();
+    }
+
     /// <inheritdoc />
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
@@ -1116,24 +1210,15 @@ public sealed partial class ResumableSession : Stream
 
             try
             {
-                ResumptionTicket? ticket;
                 lock (_sync)
                 {
                     if (_state != ResumableSessionState.Suspended)
                     {
                         return;
                     }
-
-                    ticket = _ticket;
-                    _ticket = null;
                 }
 
-                if (ticket is { IsConsumed: false } && ticket.ExpiresAt <= _options.TimeProvider.GetUtcNow())
-                {
-                    ticket.Dispose();
-                    ticket = null;
-                }
-
+                var ticket = TakeTicket(throwIfClosed: false);
                 SecureSession transport;
                 try
                 {
@@ -1141,13 +1226,17 @@ public sealed partial class ResumableSession : Stream
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
                 {
+                    ReturnTicket(ticket);
                     LogReconnectFailed(_logger, ex.GetType().Name);
                     goto Retry;
                 }
-                finally
+                catch
                 {
                     ticket?.Dispose();
+                    throw;
                 }
+
+                ticket?.Dispose();
 
                 try
                 {

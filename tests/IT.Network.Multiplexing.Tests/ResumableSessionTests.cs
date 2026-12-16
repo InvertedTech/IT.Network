@@ -349,6 +349,83 @@ public sealed class ResumableSessionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Migrate_with_connect_uses_the_latest_ticket_and_keeps_the_old_transport_on_failure()
+    {
+        var (client, server) = await StartAsync();
+        await using var _ = client;
+        await using var __ = server;
+        var buffer = new byte[3];
+
+        // The responder sends a ticket first on every transport, so once the client reads later bytes it holds one.
+        async Task EchoAsync(string text)
+        {
+            await server.WriteAsync(Utf8(text), Ct);
+            await client.ReadExactlyAsync(buffer, Ct).AsTask().WithTimeout();
+            Assert.Equal(text, Text(buffer));
+        }
+
+        await EchoAsync("one");
+        var original = client.Transport;
+        Assert.NotNull(original);
+
+        // A failed connect leaves the session on its transport, and a ticket it never presented is kept.
+        ResumptionTicket? offered = null;
+        await Assert.ThrowsAsync<IOException>(() => client.MigrateAsync((ticket, _) =>
+        {
+            offered = ticket;
+            throw new IOException("No direct path (test).");
+        }, Ct)).WithTimeout();
+        Assert.NotNull(offered);
+        Assert.False(offered.IsConsumed);
+        Assert.Same(original, client.Transport);
+        Assert.Equal(ResumableSessionState.Connected, client.State);
+        await client.WriteAsync(Utf8("two"), Ct);
+        await server.ReadExactlyAsync(buffer, Ct).AsTask().WithTimeout();
+        Assert.Equal("two", Text(buffer));
+
+        // The next move gets the same ticket and resumes with a fresh hybrid handshake; bytes continue.
+        var resumed = false;
+        await client.MigrateAsync(async (ticket, _) =>
+        {
+            Assert.Same(offered, ticket);
+            var transport = await NewTransportAsync(ticket);
+            resumed = transport.IsResumed;
+            return transport;
+        }, Ct).WithTimeout();
+        Assert.True(resumed);
+        Assert.True(offered.IsConsumed);
+        Assert.NotSame(original, client.Transport);
+        Assert.Equal(1, client.Recoveries);
+        await EchoAsync("tri");
+
+        // A connect that consumes its ticket in a failed handshake leaves no ticket; the next move does a full handshake.
+        await Assert.ThrowsAsync<IOException>(() => client.MigrateAsync((ticket, _) =>
+        {
+            Assert.NotNull(ticket);
+            ticket.Dispose();
+            throw new IOException("Handshake failed after presenting the ticket (test).");
+        }, Ct)).WithTimeout();
+        await client.MigrateAsync(async (ticket, _) =>
+        {
+            Assert.Null(ticket);
+            return await NewTransportAsync(null);
+        }, Ct).WithTimeout();
+        Assert.Equal(2, client.Recoveries);
+        await client.WriteAsync(Utf8("end"), Ct);
+        await server.ReadExactlyAsync(buffer, Ct).AsTask().WithTimeout();
+        Assert.Equal("end", Text(buffer));
+    }
+    [Fact]
+    public async Task Migrate_with_connect_is_rejected_for_responders_and_closed_sessions()
+    {
+        var (client, server) = await StartAsync();
+        await using var __ = server;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => server.MigrateAsync((_, _) => throw new InvalidOperationException("unreachable"), Ct));
+        await client.DisposeAsync();
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => client.MigrateAsync((_, _) => throw new InvalidOperationException("unreachable"), Ct));
+    }
+
+    [Fact]
     public async Task Graceful_close_reaches_the_peer_as_end_of_stream()
     {
         var (client, server) = await StartAsync();
