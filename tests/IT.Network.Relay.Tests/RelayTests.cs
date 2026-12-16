@@ -201,11 +201,6 @@ public sealed class RelayServiceTests
     public async Task Service_relays_peers_writes_heartbeat_and_stops_cleanly()
     {
         RelayKeyStoreTests.RequireNativeOrSkip();
-        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
-        {
-            Assert.Skip("Native tests cover Linux and Windows only.");
-        }
-
         var bootstrapEndPoint = new IPEndPoint(IPAddress.Loopback, FreeLoopbackPort());
         await using var bootstrapper = await HyperDhtNode.CreateBootstrapperAsync(bootstrapEndPoint, cancellationToken: Ct).WaitAsync(Timeout, Ct);
         var healthFile = Path.Combine(Path.GetTempPath(), $"itnet-relay-{Guid.NewGuid():N}.health");

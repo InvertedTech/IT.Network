@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Package-layout consumer test for the host Windows RID (win-x64 or win-arm64): packs IT.Network.Abstractions, IT.HyperDHT.Native and IT.HyperDHT with the
-  built native assets of that RID into a temporary local feed, then restores, runs and publishes tests/consumer outside the
+  Package-layout consumer test for the host Windows RID (win-x64 or win-arm64): packs every IT.Network library with the
+  built native assets of that RID into a temporary local feed, then restores, runs and publishes tests/consumer (raw stream and full-stack PQC session) outside the
   repository. The packages are test-only and never published.
 .NOTES
   Unlike native/consumer-test.sh (Linux, clean container), this runs on the build host, which has the MSVC runtime
@@ -10,13 +10,15 @@
 #>
 [CmdletBinding()]
 param(
-    [string] $WorkDir = (Join-Path ([IO.Path]::GetTempPath()) "itnet-consumer-$PID")
+    [string] $WorkDir = (Join-Path ([IO.Path]::GetTempPath()) "itnet-consumer-$PID"),
+    # An existing feed (native/pack.sh, already validated) instead of packing here; its version suffix is -Suffix.
+    [string] $SourceFeed,
+    [string] $Suffix = 'consumertest'
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$suffix = 'consumertest'
-$version = "0.0.0-$suffix"
+$version = "0.0.0-$Suffix"
 $rid = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'win-arm64' } else { 'win-x64' }
 
 function Invoke-Checked([scriptblock] $Command) {
@@ -24,27 +26,29 @@ function Invoke-Checked([scriptblock] $Command) {
     if ($LASTEXITCODE -ne 0) { throw "Command failed with exit code $LASTEXITCODE`: $Command" }
 }
 
-foreach ($asset in 'hyperdht.dll', 'uv.dll') {
+if (-not $SourceFeed) { foreach ($asset in 'hyperdht.dll', 'uv.dll') {
     if (-not (Test-Path (Join-Path $root "native\artifacts\$rid\$asset"))) {
         throw "missing native\artifacts\$rid\$asset; run native/build-windows.ps1 first"
     }
-}
+} }
 
 if (Test-Path $WorkDir) { Remove-Item $WorkDir -Recurse -Force }
 $feed = Join-Path $WorkDir 'feed'
 $consumer = Join-Path $WorkDir 'consumer'
 New-Item -ItemType Directory -Force $feed, $consumer | Out-Null
 try {
-    foreach ($project in 'IT.Network.Abstractions', 'IT.HyperDHT.Native', 'IT.HyperDHT') {
-        Invoke-Checked { dotnet pack (Join-Path $root "src\$project") -c Release -p:IsPackable=true -p:VersionSuffix=$suffix -o $feed --nologo -v:q }
+    if ($SourceFeed) {
+        Copy-Item (Join-Path $SourceFeed '*.nupkg') $feed
     }
-
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "IT.HyperDHT.Native.$version.nupkg"))
-    try { $names = $zip.Entries.FullName } finally { $zip.Dispose() }
-    Write-Host "native package assets: $(($names | Where-Object { $_ -like 'runtimes/*' }) -join ', ')"
-    foreach ($required in "runtimes/$rid/native/hyperdht.dll", "runtimes/$rid/native/uv.dll") {
-        if ($names -notcontains $required) { throw "missing from package: $required" }
+    else {
+    $projects = 'IT.HyperDHT.Native', 'IT.HyperDHT', 'IT.Cryptography', 'IT.Identity', 'IT.Network.Abstractions',
+        'IT.Network.Security', 'IT.Network.Discovery', 'IT.Network.Swarm', 'IT.Network.Multiplexing', 'IT.Network'
+    foreach ($project in $projects) {
+        Invoke-Checked { dotnet pack (Join-Path $root "src\$project") -c Release -p:IsPackable=true -p:VersionSuffix=$Suffix -p:ItNetPackRids=$rid -o $feed --nologo -v:q }
+    }
+    # Layout, notices, licenses, symbols, nuspec metadata and exactly the host RID's native assets.
+    $commit = git -C $root rev-parse HEAD
+    Invoke-Checked { python (Join-Path $root 'native\validate-packages.py') $feed $version --require-rid $rid --commit $commit }
     }
 
     Copy-Item (Join-Path $root 'tests\consumer\Consumer.csproj'), (Join-Path $root 'tests\consumer\Program.cs') $consumer

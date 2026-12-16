@@ -69,7 +69,7 @@ public static class HyperDhtNativeLibrary
                 return new HyperDhtNativeLoadResult(
                     false,
                     runtimeIdentifier,
-                    $"Native library '{LibUvFileName}' was not found for runtime '{runtimeIdentifier}'. Native assets are built only for linux-x64 and win-x64 (native/README.md) and are not yet packaged.");
+                    $"Native library '{LibUvFileName}' was not found for runtime '{runtimeIdentifier}'. Supported runtimes are win-x64, win-arm64, linux-x64, linux-arm64, linux-musl-x64, linux-musl-arm64, osx-x64 and osx-arm64; a package contains only the runtimes its build verified (native/README.md).");
             }
 
             if (NativeLibrary.TryLoad(LibraryName, assembly, searchPath, out _))
@@ -80,7 +80,7 @@ public static class HyperDhtNativeLibrary
             return new HyperDhtNativeLoadResult(
                 false,
                 runtimeIdentifier,
-                $"Native library '{LibraryName}' was not found for runtime '{runtimeIdentifier}'. Native assets are built only for linux-x64 and win-x64 (native/README.md) and are not yet packaged.");
+                $"Native library '{LibraryName}' was not found for runtime '{runtimeIdentifier}'. Supported runtimes are win-x64, win-arm64, linux-x64, linux-arm64, linux-musl-x64, linux-musl-arm64, osx-x64 and osx-arm64; a package contains only the runtimes its build verified (native/README.md).");
         }
         catch (BadImageFormatException ex)
         {

@@ -165,11 +165,6 @@ public sealed class ProbeEndToEndTests
 
     private static void RequireNativeOrSkip()
     {
-        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
-        {
-            Assert.Skip("Native tests cover Linux and Windows only; no other OS is claimed.");
-        }
-
         var load = HyperDhtNativeLibrary.TryLoad();
         if (!load.IsLoaded && !string.Equals(Environment.GetEnvironmentVariable("ITNET_REQUIRE_NATIVE"), "1", StringComparison.Ordinal))
         {

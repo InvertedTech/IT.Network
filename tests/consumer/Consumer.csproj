@@ -13,7 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="IT.HyperDHT" Version="$(ItNetPackageVersion)" />
+    <PackageReference Include="IT.Network" Version="$(ItNetPackageVersion)" />
   </ItemGroup>
 
 </Project>

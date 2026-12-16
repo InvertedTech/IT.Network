@@ -23,23 +23,53 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Every RID the native build scripts produce (native/README.md); only RIDs whose assets exist are packed. -->
-    <None Include="$(NativeArtifactsRoot)linux-x64\libhyperdht.so" Condition="Exists('$(NativeArtifactsRoot)linux-x64\libhyperdht.so')" Pack="true" PackagePath="runtimes/linux-x64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)linux-x64\libuv.so.1" Condition="Exists('$(NativeArtifactsRoot)linux-x64\libuv.so.1')" Pack="true" PackagePath="runtimes/linux-x64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)linux-arm64\libhyperdht.so" Condition="Exists('$(NativeArtifactsRoot)linux-arm64\libhyperdht.so')" Pack="true" PackagePath="runtimes/linux-arm64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)linux-arm64\libuv.so.1" Condition="Exists('$(NativeArtifactsRoot)linux-arm64\libuv.so.1')" Pack="true" PackagePath="runtimes/linux-arm64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)linux-musl-x64\libhyperdht.so" Condition="Exists('$(NativeArtifactsRoot)linux-musl-x64\libhyperdht.so')" Pack="true" PackagePath="runtimes/linux-musl-x64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)linux-musl-x64\libuv.so.1" Condition="Exists('$(NativeArtifactsRoot)linux-musl-x64\libuv.so.1')" Pack="true" PackagePath="runtimes/linux-musl-x64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)linux-musl-arm64\libhyperdht.so" Condition="Exists('$(NativeArtifactsRoot)linux-musl-arm64\libhyperdht.so')" Pack="true" PackagePath="runtimes/linux-musl-arm64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)linux-musl-arm64\libuv.so.1" Condition="Exists('$(NativeArtifactsRoot)linux-musl-arm64\libuv.so.1')" Pack="true" PackagePath="runtimes/linux-musl-arm64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)osx-x64\libhyperdht.dylib" Condition="Exists('$(NativeArtifactsRoot)osx-x64\libhyperdht.dylib')" Pack="true" PackagePath="runtimes/osx-x64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)osx-x64\libuv.1.dylib" Condition="Exists('$(NativeArtifactsRoot)osx-x64\libuv.1.dylib')" Pack="true" PackagePath="runtimes/osx-x64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)osx-arm64\libhyperdht.dylib" Condition="Exists('$(NativeArtifactsRoot)osx-arm64\libhyperdht.dylib')" Pack="true" PackagePath="runtimes/osx-arm64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)osx-arm64\libuv.1.dylib" Condition="Exists('$(NativeArtifactsRoot)osx-arm64\libuv.1.dylib')" Pack="true" PackagePath="runtimes/osx-arm64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)win-x64\hyperdht.dll" Condition="Exists('$(NativeArtifactsRoot)win-x64\hyperdht.dll')" Pack="true" PackagePath="runtimes/win-x64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)win-x64\uv.dll" Condition="Exists('$(NativeArtifactsRoot)win-x64\uv.dll')" Pack="true" PackagePath="runtimes/win-x64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)win-arm64\hyperdht.dll" Condition="Exists('$(NativeArtifactsRoot)win-arm64\hyperdht.dll')" Pack="true" PackagePath="runtimes/win-arm64/native/" Visible="false" />
-    <None Include="$(NativeArtifactsRoot)win-arm64\uv.dll" Condition="Exists('$(NativeArtifactsRoot)win-arm64\uv.dll')" Pack="true" PackagePath="runtimes/win-arm64/native/" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)linux-x64\libhyperdht.so" Condition="Exists('$(NativeArtifactsRoot)linux-x64\libhyperdht.so')" Pack="true" PackagePath="runtimes/linux-x64/native/" ItNetRid="linux-x64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)linux-x64\libuv.so.1" Condition="Exists('$(NativeArtifactsRoot)linux-x64\libuv.so.1')" Pack="true" PackagePath="runtimes/linux-x64/native/" ItNetRid="linux-x64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)linux-arm64\libhyperdht.so" Condition="Exists('$(NativeArtifactsRoot)linux-arm64\libhyperdht.so')" Pack="true" PackagePath="runtimes/linux-arm64/native/" ItNetRid="linux-arm64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)linux-arm64\libuv.so.1" Condition="Exists('$(NativeArtifactsRoot)linux-arm64\libuv.so.1')" Pack="true" PackagePath="runtimes/linux-arm64/native/" ItNetRid="linux-arm64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)linux-musl-x64\libhyperdht.so" Condition="Exists('$(NativeArtifactsRoot)linux-musl-x64\libhyperdht.so')" Pack="true" PackagePath="runtimes/linux-musl-x64/native/" ItNetRid="linux-musl-x64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)linux-musl-x64\libuv.so.1" Condition="Exists('$(NativeArtifactsRoot)linux-musl-x64\libuv.so.1')" Pack="true" PackagePath="runtimes/linux-musl-x64/native/" ItNetRid="linux-musl-x64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)linux-musl-arm64\libhyperdht.so" Condition="Exists('$(NativeArtifactsRoot)linux-musl-arm64\libhyperdht.so')" Pack="true" PackagePath="runtimes/linux-musl-arm64/native/" ItNetRid="linux-musl-arm64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)linux-musl-arm64\libuv.so.1" Condition="Exists('$(NativeArtifactsRoot)linux-musl-arm64\libuv.so.1')" Pack="true" PackagePath="runtimes/linux-musl-arm64/native/" ItNetRid="linux-musl-arm64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)osx-x64\libhyperdht.dylib" Condition="Exists('$(NativeArtifactsRoot)osx-x64\libhyperdht.dylib')" Pack="true" PackagePath="runtimes/osx-x64/native/" ItNetRid="osx-x64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)osx-x64\libuv.1.dylib" Condition="Exists('$(NativeArtifactsRoot)osx-x64\libuv.1.dylib')" Pack="true" PackagePath="runtimes/osx-x64/native/" ItNetRid="osx-x64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)osx-arm64\libhyperdht.dylib" Condition="Exists('$(NativeArtifactsRoot)osx-arm64\libhyperdht.dylib')" Pack="true" PackagePath="runtimes/osx-arm64/native/" ItNetRid="osx-arm64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)osx-arm64\libuv.1.dylib" Condition="Exists('$(NativeArtifactsRoot)osx-arm64\libuv.1.dylib')" Pack="true" PackagePath="runtimes/osx-arm64/native/" ItNetRid="osx-arm64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)win-x64\hyperdht.dll" Condition="Exists('$(NativeArtifactsRoot)win-x64\hyperdht.dll')" Pack="true" PackagePath="runtimes/win-x64/native/" ItNetRid="win-x64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)win-x64\uv.dll" Condition="Exists('$(NativeArtifactsRoot)win-x64\uv.dll')" Pack="true" PackagePath="runtimes/win-x64/native/" ItNetRid="win-x64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)win-arm64\hyperdht.dll" Condition="Exists('$(NativeArtifactsRoot)win-arm64\hyperdht.dll')" Pack="true" PackagePath="runtimes/win-arm64/native/" ItNetRid="win-arm64" Visible="false" />
+    <None Include="$(NativeArtifactsRoot)win-arm64\uv.dll" Condition="Exists('$(NativeArtifactsRoot)win-arm64\uv.dll')" Pack="true" PackagePath="runtimes/win-arm64/native/" ItNetRid="win-arm64" Visible="false" />
   </ItemGroup>
+  <!-- Full license texts of the bundled native components (THIRD-PARTY-NOTICES.md), copied from the pinned sources. -->
+  <PropertyGroup>
+    <HyperDhtCppDir>$(MSBuildThisFileDirectory)..\..\native\hyperdht-cpp\</HyperDhtCppDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ItNetNativeLicense Include="$(HyperDhtCppDir)LICENSE" PackagePath="licenses/hyperdht-cpp-LGPL-3.0.txt" />
+    <ItNetNativeLicense Include="$(MSBuildThisFileDirectory)..\..\native\licenses\GPL-3.0.txt" PackagePath="licenses/GPL-3.0.txt" />
+    <ItNetNativeLicense Include="$(HyperDhtCppDir)deps\libudx\LICENSE" PackagePath="licenses/libudx-Apache-2.0.txt" />
+    <ItNetNativeLicense Include="$(HyperDhtCppDir)deps\libudx\NOTICE" PackagePath="licenses/libudx-NOTICE.txt" />
+    <ItNetNativeLicense Include="$(HyperDhtCppDir)deps\libsodium\LICENSE" PackagePath="licenses/libsodium-ISC.txt" />
+    <ItNetNativeLicense Include="$(HyperDhtCppDir)deps\libuv\LICENSE" PackagePath="licenses/libuv-MIT.txt" />
+    <ItNetNativeLicense Include="$(HyperDhtCppDir)deps\libuv\LICENSE-extra" PackagePath="licenses/libuv-LICENSE-extra.txt" />
+  </ItemGroup>
+  <!-- NuGet treats a PackagePath as a folder unless its extension matches the source file, and the upstream LICENSE/NOTICE
+       files have none, so they are copied to their .txt package names first. -->
+  <Target Name="ItNetAddNativeLicenses" BeforeTargets="_GetPackageFiles">
+    <Error Condition="!Exists('%(ItNetNativeLicense.FullPath)')" Text="Missing license text %(ItNetNativeLicense.FullPath); check out submodules (git submodule update --init --recursive)." />
+    <Copy SourceFiles="@(ItNetNativeLicense)" DestinationFiles="@(ItNetNativeLicense->'$(IntermediateOutputPath)%(PackagePath)')" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <None Include="@(ItNetNativeLicense->'$(IntermediateOutputPath)%(PackagePath)')" Pack="true" Visible="false" />
+    </ItemGroup>
+  </Target>
+  <!-- ItNetPackRids (native/pack.sh) restricts the package to the RIDs that were built and verified in this run. -->
+  <Target Name="ItNetFilterNativePackRids" BeforeTargets="_GetPackageFiles" Condition="'$(ItNetPackRids)' != ''">
+    <ItemGroup>
+      <_ItNetUnrequestedNative Include="@(None)" Condition="'%(None.ItNetRid)' != '' and !$([System.String]::Copy(';$(ItNetPackRids);').Contains(';%(None.ItNetRid);'))" />
+      <None Remove="@(_ItNetUnrequestedNative)" />
+    </ItemGroup>
+    <Message Importance="high" Text="Not packing unrequested native asset: %(_ItNetUnrequestedNative.Identity)" Condition="'@(_ItNetUnrequestedNative)' != ''" />
+  </Target>
   <Target Name="ItNetRequireNativePackAssets" BeforeTargets="GenerateNuspec">
     <ItemGroup>
       <_ItNetPackedNative Include="@(None)" Condition="'%(None.Pack)' == 'true' and $([System.String]::Copy('%(None.PackagePath)').StartsWith('runtimes/'))" />

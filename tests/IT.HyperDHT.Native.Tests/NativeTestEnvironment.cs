@@ -8,11 +8,6 @@ internal static class NativeTestEnvironment
     /// <summary>Skips unless the native assets load; with <c>ITNET_REQUIRE_NATIVE=1</c> a missing asset fails instead.</summary>
     public static void RequireNativeOrSkip()
     {
-        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
-        {
-            Assert.Skip("Native tests cover Linux and Windows only; no other OS is claimed.");
-        }
-
         var load = HyperDhtNativeLibrary.TryLoad();
         if (!load.IsLoaded && !string.Equals(Environment.GetEnvironmentVariable("ITNET_REQUIRE_NATIVE"), "1", StringComparison.Ordinal))
         {

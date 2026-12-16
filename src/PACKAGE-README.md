@@ -1,0 +1,37 @@
+# IT.Network
+
+IT.Network is an open-source .NET 10 peer-to-peer networking stack. It provides HyperDHT discovery and hole punching
+through the pinned [hyperdht-cpp](https://github.com/InvertedTech/hyperdht-cpp) fork, post-quantum hybrid (ML-KEM-1024 +
+X25519) TLS 1.3 sessions over the DHT stream, stable peer identities, swarms, multiplexed channels, streams and RPC,
+relays, and adaptive connectivity.
+
+This is a **development build**. Package names, ownership and the license of the original code have not been approved
+for release yet; see the
+[project status](https://github.com/InvertedTech/IT.Network/blob/main/docs/STATUS.md).
+
+## Packages
+
+| Package | Contents |
+| --- | --- |
+| `IT.Network` | Composition, connection orchestration, migration and recovery |
+| `IT.Network.Multiplexing` | Channels, RPC and streaming over authenticated secure sessions |
+| `IT.Network.Swarm` | Automatic peer management over authenticated connections |
+| `IT.Network.Discovery` | Pluggable peer resolution and signed contact records (discovery is not authentication) |
+| `IT.Network.Security` | Mandatory authenticated hybrid post-quantum secure sessions |
+| `IT.Network.Abstractions` | Transport-independent networking contracts |
+| `IT.Identity` | Post-quantum identity, device delegation, recovery and encrypted key files |
+| `IT.Cryptography` | Algorithm suite registry and pluggable cryptographic primitive providers |
+| `IT.HyperDHT` | Managed raw HyperDHT transport, streams and discovery (classical encryption only) |
+| `IT.HyperDHT.Native` | C ABI bindings for the pinned hyperdht-cpp fork, safe lifetime wrappers and native assets |
+
+## Native runtime identifiers
+
+`IT.HyperDHT.Native` ships native assets for `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `linux-musl-x64`,
+`linux-musl-arm64`, `osx-x64` and `osx-arm64`, but only for the RIDs that each build verified. The
+[platform support matrix](https://github.com/InvertedTech/IT.Network/blob/main/docs/STATUS.md) lists the verification
+level of each RID. Android and iOS are not supported.
+
+## Licenses
+
+Third-party components and their licenses are listed in `THIRD-PARTY-NOTICES.md`, which is included in every package.
+hyperdht-cpp is LGPL-3.0 and is shipped as a replaceable shared library.

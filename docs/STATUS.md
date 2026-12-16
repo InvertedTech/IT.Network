@@ -9,7 +9,7 @@
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
 | 6 Multiplexing | **Gate passed** (2026-12-15, owner decisions; CI run 49656436191): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. Framing (with a session format byte), negotiation, stream, RPC and contact-record v1 frozen; defaults approved | See Phase 6 below |
 | 7 Adaptive connectivity | **Gate passed** (2026-12-15, owner decisions; CI run 49689262441): direct, dedicated-relay and opt-in volunteer paths over the native blind relay; PSK resumption (`psk_dhe_ke`) and recovery of all channels; live migration on direct upgrade; relay service and container; harness. Ticket v1 and recovery v2 frozen; .NET fallback relay deferred; Phase 7 defaults confirmed | See Phase 7 below |
-| 8 | Pending | None |
+| 8 Production readiness | **In progress**: 8.1 native RID matrix (CI-proven; macOS native tests re-enabled), 8.2 packaging, notices, SBOM and clean-consumer tests | See Phase 8 below |
 
 ## Open gates
 - Phase 2 gate passed; CGNAT, cellular and symmetric NAT evidence remain pending opt-in tests. win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13).
@@ -1539,3 +1539,43 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
   1. ~~Freeze ticket format v1~~ **frozen by the owner 2026-12-15**: 85 bytes `version(1)=1 | identity(32) | key(48) | lifetime seconds(uint32 LE)`, TLS 1.3 external PSK in `psk_dhe_ke` only, single use, 5 min default lifetime, no zero-RTT data. Recovery format v2 **frozen by the owner 2026-12-15**: format byte `2`, hello `kind(1) | session id(32) | received offset(uint64 LE)` (0 new, 1 resume, 2 accepted, 3 unknown), records `1 data offset(8)|length(4)|bytes` (at most 64 KiB), `2 ack offset(8)`, `3 ticket length(2)|ticket` (at most 256 bytes, responder to initiator), `4 close final offset(8)`; unknown record types fail the session. Option sizes and timeouts stay local and are not part of the format.
   2. ~~.NET fallback relay~~ **deferred to the backlog by the owner 2026-12-15**. Phase 7 relies on the native blind relay. Build the .NET relay only on a concrete need, for example shaping instead of disconnection or a managed relay implementation. It would still need native HyperDHT for its transport and its own frozen pairing format. No pairing format is defined.
   3. **Confirmed by the owner 2026-12-15:** rate caps disconnect and ban rather than shape; the relay seed is stored as an encrypted key file with a passphrase file; relay port 49738/udp; direct upgrade on by default (30 s doubling to 15 min, 5 s path check); recovery from a relayed path tries the same relay, then the other relays, then volunteers, then direct. PSK provisioning as implemented (responder-issued in-band over the established session, memory only, single use, 5 min, bound to peer and context); the volunteer topic name `it.network/volunteer-relay/v1`, the tight default limits, and the ordering (after dedicated relays, at most 3, shuffled, off by default).
+---
+
+## Phase 8: Production readiness (in progress)
+
+Requirements: docs/phases/08.md, docs/06-release.md. Owner-gated items (not decided here): original-code license, package IDs and ownership, publishing credentials and release approval, mobile scope, VC++ runtime packaging.
+
+### 8.1 Native RID matrix (commit 71c5df2; CI run 49725132251, all 16 jobs succeeded)
+
+- Native jobs for win-x64, win-arm64 (windows-11-arm), linux-x64, linux-arm64 (ubuntu-24.04-arm), linux-musl-x64 and linux-musl-arm64 (pinned Alpine SDK container), osx-arm64 (macos-15) and osx-x64 (macos-15-intel). Every RID exports 107 `hyperdht_*` symbols and no `uv_`/`sodium_` symbols.
+- Full native suites ran on win-x64, win-arm64, linux-arm64, linux-musl-x64 and linux-musl-arm64: Native 16/16, HyperDHT 35 (8 JS-interop tests skipped on musl, no Node.js there), TestHarness 19/19, Security 30/30, Relay 25/25, IT.Network 9/9, Identity 78/78. Cryptography skipped 3 tests on x64 and 12 on arm64 and macOS (platform PQC provider unavailable on those runners; BouncyCastle path tested); skip reasons not yet reviewed.
+- **Failure found in the evidence:** on osx-arm64 and osx-x64 most native tests were skipped, not run (Native 4/16, HyperDHT 9/35, TestHarness 15/19, Security 28/30, Relay 24/25, IT.Network 2/9). Five test helpers still skipped every non-Linux, non-Windows OS before checking `ITNET_REQUIRE_NATIVE`. The guard was removed (NativeTestEnvironment, TestNetwork, RawNodeSessionTests, NatProbe ProbeTests, RelayTests). macOS is **not** claimed verified until a CI run executes these tests.
+- macOS and win-arm64 stay non-blocking (hosted runner capacity, docs/STATUS.md Phase 1 CI).
+
+### 8.2 Packaging, notices, SBOM and consumer tests (uncommitted at time of writing; see the commit that adds this section)
+
+- `THIRD-PARTY-NOTICES.md`: hyperdht-cpp (LGPL-3.0, fork ce34722; replace or relink by swapping the shared library, loaded through `NativeLibrary`; static and iOS linking not provided), libudx (Apache-2.0, NOTICE reproduced), libsodium (ISC), libuv (MIT), BIP-39 wordlist (MIT), BouncyCastle and Microsoft.Extensions (MIT), platform runtime requirements (VC++ redistributable open; libstdc++/libgcc_s).
+- Every package contains README.md (src/PACKAGE-README.md, marked as a development build with unapproved names and license), THIRD-PARTY-NOTICES.md, XML docs, SourceLink and a snupkg. IT.HyperDHT.Native also contains `licenses/` (LGPL-3.0, GPL-3.0, libudx LICENSE and NOTICE, libsodium, libuv LICENSE and LICENSE-extra) and exactly the RIDs requested with `-p:ItNetPackRids` (others are removed by `ItNetFilterNativePackRids`). No license metadata is set (owner gate).
+- `native/pack.sh` packs all ten packages; `native/validate-packages.py` checks layout, readme, notices, licenses, nuspec repository URL and commit, IT.* dependency versions and the exact RID set, and fails on anything missing or extra. `native/sbom.sh` writes a CycloneDX 1.7 SBOM (pinned `cyclonedx` 6.3.2 tool) with the NuGet graph plus the four bundled native components at their submodule commits.
+- `tests/consumer` now references `IT.Network` and runs, besides the raw HyperDHT stream, a full-stack adaptive connection with the TLS 1.3 PQC session and a 256 KiB transfer.
+- CI (this commit): `native-linux-x64` uploads its assets; new `package` job downloads every native artifact, requires the blocking RIDs (linux-x64, linux-arm64, linux-musl-x64, linux-musl-arm64, win-x64), packs, validates, writes SHA256SUMS and the SBOM and uploads the feed (`0.0.0-ci.<run>`, never published); new `consumer` matrix restores from that feed on all eight RIDs (Linux in clean pinned SDK containers; Windows and macOS on the host, package layout only, non-blocking for win-arm64 and macOS). The per-job consumer steps were moved into this matrix.
+
+Commands and results (2026-12-15, executed):
+
+| Command | Platform | Result |
+|---|---|---|
+| `native/pack.sh /root/feed consumertest linux-x64` | WSL Ubuntu | Passed after a fix: the validator first reported missing licenses (NuGet treated an extension-less `PackagePath` as a folder; the license files are now copied to obj with `.txt` names) |
+| `native/consumer-test.sh linux-x64` (clean noble SDK container, prebuilt feed) | WSL + Docker Desktop | Passed: raw stream 27 bytes; full stack 262144 bytes over a Direct PQC session (`SecP384r1MLKEM1024`); `dotnet run` and `publish -r linux-x64` |
+| `ITNET_CONSUMER_HOST=1 native/consumer-test.sh linux-x64` (host mode used for macOS) | WSL Ubuntu | Passed (same output) |
+| `native/sbom.sh <dir> 0.0.0-local` | Windows, Git Bash | Passed: 16 components, IT.* at the package version, native components with licenses |
+| `dotnet build IT.Network.slnx -c Release` | win-x64 | 0 warnings, 0 errors |
+
+Not executed (not claimed): Windows `consumer-test.ps1 -SourceFeed` (needs a feed with Windows assets; first run in CI), musl and arm64 consumer containers, macOS host consumer, the macOS native tests after the guard fix.
+
+### Remaining Phase 8 increments
+
+- 8.3 Release workflow (GitHub Packages development builds, NuGet.org stable) behind a protected environment, disabled until the owner approves names, ownership, credentials and license.
+- 8.4 Benchmarks and performance report (throughput, latency, memory) and redacted diagnostics export.
+- 8.5 Security regression report (tests mapped to threats, vulnerable-package scan, native asset scan).
+- 8.6 README, platform support matrix, unsupported platforms, API documentation.
+- 8.7 Owner decisions listed above.

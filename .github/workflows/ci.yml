@@ -110,14 +110,21 @@ jobs:
       - name: Network isolation test (strace, loopback only)
         run: native/isolation-test.sh native/artifacts/linux-x64 native/hyperdht-cpp/include
 
-      - name: Clean consumer test (local packages, toolchain-free container)
-        run: native/consumer-test.sh
 
       - name: Bootstrap container test (image build, health, JS peers via the bootstrap, SIGTERM)
         run: native/docker-bootstrap-test.sh
 
       - name: Relay container test (key init, health, JS peers paired through the relay, SIGTERM)
         run: native/docker-relay-test.sh
+
+      - name: Upload native assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-linux-x64
+          path: |
+            native/artifacts/linux-x64/libhyperdht.so
+            native/artifacts/linux-x64/libuv.so.1
+          if-no-files-found: error
 
   native-unix:
     name: Native build, ABI probe and tests (${{ matrix.rid }})
@@ -222,10 +229,7 @@ jobs:
           ITNET_REQUIRE_INTEROP: "1"
         run: native/build-windows.ps1 -Verify -WorkDir "$env:RUNNER_TEMP/native-work"
 
-      # Package layout only: the runner has the MSVC runtime, so this is not a clean-machine test (docs/STATUS.md).
-      - name: Consumer test (local packages)
-        shell: pwsh
-        run: native/consumer-test.ps1 -WorkDir "$env:RUNNER_TEMP/consumer"
+
       - name: Upload native assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -268,4 +272,107 @@ jobs:
         shell: bash
         run: ./aot-out/IT.Network.AotSmoke
 
-  # Not yet implemented (docs/STATUS.md): other RIDs, packaging.
+  # One feed with every verified RID: notices, licenses, symbols and exactly the RIDs whose native job succeeded.
+  # Test-only development packages (0.0.0-ci.N); nothing is published (release is owner-gated, docs/STATUS.md).
+  package:
+    name: Package feed, validation, checksums and SBOM
+    needs: [native-linux-x64, native-unix, native-windows]
+    # Runs when non-blocking (macOS, win-arm64) native jobs failed; the blocking RIDs are required below.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*
+          path: native/downloaded
+
+      - name: Pack and validate (blocking RIDs required)
+        shell: bash
+        run: |
+          rids=()
+          for dir in native/downloaded/native-*/; do
+            rid="$(basename "$dir")"; rid="${rid#native-}"
+            mkdir -p native/artifacts; mv "$dir" "native/artifacts/$rid"; rids+=("$rid")
+          done
+          for required in linux-x64 linux-arm64 linux-musl-x64 linux-musl-arm64 win-x64; do
+            case " ${rids[*]} " in *" $required "*) ;; *) echo "missing blocking RID $required" >&2; exit 1 ;; esac
+          done
+          echo "RIDs: ${rids[*]}"
+          native/pack.sh feed "ci.${{ github.run_number }}" "${rids[@]}"
+
+      - name: SBOM (CycloneDX)
+        shell: bash
+        run: |
+          native/sbom.sh feed "0.0.0-ci.${{ github.run_number }}"
+          (cd feed && sha256sum ./*.cdx.json | sed 's# \./# #' >> SHA256SUMS && cat SHA256SUMS)
+
+      - name: Upload feed
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: feed
+          if-no-files-found: error
+
+  consumer:
+    name: Consumer test from the CI feed (${{ matrix.rid }})
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, rid: linux-x64, blocking: true }
+          - { os: ubuntu-24.04-arm, rid: linux-arm64, blocking: true }
+          - { os: ubuntu-24.04, rid: linux-musl-x64, blocking: true }
+          - { os: ubuntu-24.04-arm, rid: linux-musl-arm64, blocking: true }
+          - { os: windows-2025, rid: win-x64, blocking: true }
+          - { os: windows-11-arm, rid: win-arm64, blocking: false }
+          - { os: macos-15, rid: osx-arm64, blocking: false }
+          - { os: macos-15-intel, rid: osx-x64, blocking: false }
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ !matrix.blocking }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/feed
+
+      # Linux: clean pinned SDK container without native toolchain or Node.js.
+      - name: Clean consumer test (container)
+        if: startsWith(matrix.rid, 'linux')
+        env:
+          ITNET_CONSUMER_FEED: ${{ runner.temp }}/feed
+          ITNET_CONSUMER_SUFFIX: ci.${{ github.run_number }}
+        run: native/consumer-test.sh ${{ matrix.rid }}
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: ${{ !startsWith(matrix.rid, 'linux') }}
+        with:
+          global-json-file: global.json
+
+      # macOS and Windows hosted runners have no clean image: package layout only (docs/STATUS.md).
+      - name: Consumer test (host)
+        if: startsWith(matrix.rid, 'osx')
+        env:
+          ITNET_CONSUMER_FEED: ${{ runner.temp }}/feed
+          ITNET_CONSUMER_SUFFIX: ci.${{ github.run_number }}
+        run: native/consumer-test.sh ${{ matrix.rid }}
+
+      - name: Consumer test (host)
+        if: startsWith(matrix.rid, 'win')
+        shell: pwsh
+        run: native/consumer-test.ps1 -WorkDir "$env:RUNNER_TEMP/consumer" -SourceFeed "$env:RUNNER_TEMP/feed" -Suffix "ci.${{ github.run_number }}"

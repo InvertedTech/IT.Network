@@ -1,10 +1,15 @@
-// Clean-consumer smoke test (native/consumer-test.sh): loads the packaged native assets through normal NuGet
-// resolution and exchanges bytes between two nodes on an isolated loopback network.
+// Clean-consumer smoke test (native/consumer-test.sh, native/consumer-test.ps1): loads the packaged native assets through
+// normal NuGet resolution, then exchanges bytes between two nodes on an isolated loopback network, first over a raw
+// HyperDHT stream and then over the full stack (authenticated hybrid post-quantum TLS 1.3 adaptive session).
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 
 using IT.HyperDHT;
 using IT.HyperDHT.Native;
+using IT.Identity;
+using IT.Network.Connectivity;
+using IT.Network.Security.Tls;
 
 var load = HyperDhtNativeLibrary.TryLoad();
 Console.WriteLine($"runtime={load.RuntimeIdentifier} nativeLoaded={load.IsLoaded} {load.FailureReason}");
@@ -54,5 +59,36 @@ if (!received.AsSpan().SequenceEqual(message))
     return 1;
 }
 
-Console.WriteLine($"consumer ok: {message.Length} bytes over an encrypted HyperDHT stream");
+Console.WriteLine($"raw stream ok: {message.Length} bytes over an encrypted HyperDHT stream");
+
+var provider = new TlsSecureSessionProvider();
+using var serverIdentity = IdentityKey.Generate();
+using var pqcServerKey = HyperDhtKeyPair.Generate();
+using var pqcClientKey = HyperDhtKeyPair.Generate();
+await using var listener = await AdaptiveListener.StartAsync(serverNode, pqcServerKey, provider, serverIdentity, new AdaptiveListenerOptions(), cancellationToken: ct);
+using var clientIdentity = IdentityKey.Generate();
+var connector = new AdaptiveConnector(clientNode, pqcClientKey, provider, clientIdentity, new AdaptiveConnectionOptions());
+var acceptSession = listener.AcceptAsync(ct);
+await using var connection = await connector.ConnectAsync(pqcServerKey.PublicKey, serverIdentity.PeerId, ct);
+await using var session = await acceptSession;
+
+var group = connection.Session.Transport!.Parameters.KeyExchangeGroup;
+if (!group.Contains("MLKEM1024", StringComparison.Ordinal) || !connection.Session.Peer.PeerId.Equals(serverIdentity.PeerId))
+{
+    Console.WriteLine($"consumer FAILED: unexpected key exchange group {group} or peer");
+    return 1;
+}
+
+var payload = RandomNumberGenerator.GetBytes(256 * 1024);
+var send = connection.Session.WriteAsync(payload, ct).AsTask();
+var echoed = new byte[payload.Length];
+await session.ReadExactlyAsync(echoed, ct);
+await send;
+if (!echoed.AsSpan().SequenceEqual(payload))
+{
+    Console.WriteLine("consumer FAILED: PQC session payload mismatch");
+    return 1;
+}
+
+Console.WriteLine($"consumer ok: {payload.Length} bytes over a {connection.Path} PQC session ({group})");
 return 0;
