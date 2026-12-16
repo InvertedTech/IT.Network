@@ -17,6 +17,8 @@ The package names and the license of the original code are not approved yet (see
 | `osx-arm64` | macos-15 | Yes | Yes (host) | Yes | Non-blocking |
 | `osx-x64` | macos-15-intel | Yes | Yes (host) | No | Non-blocking |
 
+The latest full proof is CI run 49731365612 (commit ff5caab): every job in this table passed, including the consumer test on all eight RIDs.
+
 Blocking means the package job refuses to build a feed without that RID. A non-blocking RID only goes into the feed when its native job succeeds. macOS and win-arm64 are non-blocking because of hosted-runner capacity, not because of known defects.
 
 On macOS, the `dotnet-platform` cryptography provider cases are skipped because .NET has no platform ML-DSA, ML-KEM or X25519 there. The bundled provider is tested instead.

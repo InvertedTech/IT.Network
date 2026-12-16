@@ -1574,7 +1574,9 @@ Commands and results (2026-12-15, executed):
 CI run 49728201181 (f748b4b): **failed** in the linux-x64 binding drift check. `dotnet tool restore` on a cold cache reported that the cyclonedx package did not contain `dotnet-CycloneDX`, listing ClangSharp's command (the same manifest restored correctly in WSL with SDK 10.0.405). Fix: CycloneDX was removed from `dotnet-tools.json`; `native/sbom.sh` installs the pinned 6.3.2 into a private tool path.
 CI run 49728816029 (0d35dc9): binding drift passed and all 16 build and test jobs passed (every RID, including both macOS native jobs). The package job then **failed**: `native/pack.sh` passed the RID list as `-p:ItNetPackRids=a;b;...`, and MSBuild splits `-p` values on `;` and `,` (`MSB1006: Property is not valid. Switch: linux-musl-arm64`). Local runs had used one RID. Fixed by separating RIDs with `+` in pack.sh and the `ItNetFilterNativePackRids` target. Local check (Git Bash, Windows): packing 7 RIDs from CI artifacts passes validation (10 packages, exact RID set), a 2-RID subset passes with only those RIDs, and `sbom.sh` produces 16 components. The consumer matrix was skipped in that run and has not executed yet.
 
-Not executed (not claimed): Windows `consumer-test.ps1 -SourceFeed` (needs a feed with Windows assets; first run in CI), musl and arm64 consumer containers, macOS host consumer, the macOS native tests after the guard fix (since proved, see 8.1).
+CI run 49731365612 (ff5caab): **all 25 jobs succeeded.**
+- Package job: feed `0.0.0-ci.84` with all eight RIDs, validation passed, native scan and dependency scan passed, SBOM with 16 components, `SHA256SUMS` includes both scan reports.
+- Consumer matrix, first execution, all eight RIDs passed: win-x64, win-arm64, linux-x64, linux-arm64, linux-musl-x64, linux-musl-arm64, osx-x64 and osx-arm64. Each printed `nativeLoaded=True` and `consumer ok: 262144 bytes over a Direct PQC session (SecP384r1MLKEM1024)`. On Windows and macOS this is a host run (package layout only, the runner already has the toolchain runtimes); Linux runs in clean pinned SDK containers.
 
 ### 8.3 Release workflow (implemented; not run, it fails at its gate by design)
 
@@ -1591,7 +1593,7 @@ Not executed (not claimed): Windows `consumer-test.ps1 -SourceFeed` (needs a fee
 - Owner setup needed before the first release: create environments `github-packages` and `nuget-org` with required reviewers; reserve package IDs and configure the NuGet.org trusted publishing policy (repository InvertedTech/IT.Network, workflow `release.yml`, environment `nuget-org`); choose the license; set `ITNET_RELEASE_APPROVED`.
 - `actionlint` 1.7.12 (release binary, checksum verified): no findings for ci.yml and release.yml.
 
-### 8.4 Benchmarks and diagnostics export (implemented; local run recorded, CI smoke pending)
+### 8.4 Benchmarks and diagnostics export (implemented; local run and CI smoke recorded)
 
 - `apps/IT.Network.Bench`: headless runner on an isolated loopback network (own bootstrapper, two nodes in one process). Scenarios raw/pqc connect, 64-byte round trip and one-way throughput with receiver acknowledgement; one unmeasured warm-up per transport. Reports nearest-rank distributions, managed allocations per iteration, peak working set, heap, GC counts, session parameters, path and node counters. Markdown to stdout, optional JSON (`--json`, format 1). Exit codes 0/64/70.
 - The JSON report is the redacted diagnostics export: no keys, peer IDs, topics, certificates or addresses (`grep -ciE 'peer|publickey|address|<ipv4>:'` on the full report: 0). NatProbe remains the export for real-network NAT diagnostics.
@@ -1609,7 +1611,8 @@ Not executed (not claimed): Windows `consumer-test.ps1 -SourceFeed` (needs a fee
 
 - Observation (not a release blocker, no change made): PQC throughput is about 7.6x lower than raw and allocates about 4.4 bytes of managed memory per payload byte, so the BouncyCastle TLS record path is the first optimisation candidate. Any change there needs the Phase 4 security tests to stay green.
 - `--connects 0` exits 64 with a usage message (Windows, verified).
-### 8.5 Security regression report and scans (implemented; CI proof pending)
+- CI smoke: run 49731365612 (ff5caab), `native-linux-x64` (ubuntu-24.04, 4 CPUs) ran `--quick` and uploaded `bench-linux-x64.json` (format 1, session SecP384r1MLKEM1024 / mldsa87, path Direct). Example: raw.connect p50 2.41 ms (n=3). Quick-run numbers are smoke evidence only.
+### 8.5 Security regression report and scans (implemented; CI proof recorded)
 
 - Report: `docs/evidence/phase8-security-regression.md`. It maps every requirement in docs/03-security.md (primitives, identity, trust, sessions, resumption, relays, discovery, parsing bounds, native boundary) to named tests and lists the gaps for owner review:
   - no coverage-guided fuzzing;
@@ -1625,8 +1628,8 @@ Not executed (not claimed): Windows `consumer-test.ps1 -SourceFeed` (needs a fee
 - Native scan: new `native/scan-native.py`; CI package job step "Native asset hardening scan" publishes `native-scan.txt`. Both reports are listed in `SHA256SUMS`.
   - First run on the CI artifacts of 7 RIDs found that glibc linux-x64 and linux-arm64 `libhyperdht.so` and `libuv.so.1` lacked BIND_NOW (partial RELRO). Exit 1, 4 of 14 files.
   - Fixed in `native/build-linux.sh` (`-Wl,-z,relro,-z,now` for both libraries). The WSL linux-x64 rebuild from a clean clone at ce34722 shows `FLAGS_1 NOW`, passes the scan (0 failures), passes `inspect-linux.sh` (0 uv/sodium exports) and runs `IT.Network.Bench --quick`.
-  - The full native test suite on the new flags runs in CI (pending).
-  - musl, Windows and osx-arm64 passed unchanged. Windows has no CFG and no Authenticode signature (informational, owner decision on signing). osx-x64 is pending its CI artifact.
+  - CI run 49731365612 (ff5caab): the glibc native jobs (linux-x64, linux-arm64) passed their full native suites with the new flags; the package job's scan reported `16 files scanned, 0 with policy failures` across all eight RIDs, including osx-x64; the dependency scan reported 29 projects, 0 vulnerable packages.
+  - musl, Windows and macOS passed unchanged. Windows has no CFG and no Authenticode signature (informational, owner decision on signing).
 ### 8.6 Documentation
 
 - `README.md` rewritten. It replaces the old implementation-package text, which also had broken quotes. It now covers:
@@ -1638,6 +1641,7 @@ Not executed (not claimed): Windows `consumer-test.ps1 -SourceFeed` (needs a fee
   - API docs: XML docs and SourceLink in every package, no hosted site yet;
   - license status: an AGPL-3.0 `LICENSE` exists, but the original-code license is not confirmed by the owner;
   - private vulnerability reporting.
+- Corrected the key exchange group in both readmes: the Phase 4 owner decision is `SecP384r1MLKEM1024` (ML-KEM-1024 + P-384), not X25519 (`src/PACKAGE-README.md` had said X25519 since 8.2).
 - New `docs/platforms.md` lists, per RID:
   - the CI runner and the test level (native suite, clean consumer, AOT smoke);
   - blocking or non-blocking;
@@ -1648,7 +1652,7 @@ Not executed (not claimed): Windows `consumer-test.ps1 -SourceFeed` (needs a fee
 - **Finding:** the glibc assets require glibc 2.38, GLIBCXX_3.4.31 and CXXABI_1.3.9, because they are built on ubuntu-24.04. Ubuntu 22.04, Debian 12 and RHEL 9 therefore cannot load them.
   - Documented in the platform matrix.
   - Not changed: lowering the baseline means building in an older container. That is a build-environment change for the owner to decide.
-  - osx-arm64: minimum macOS 13.0 (SDK 15.5).
+  - osx-arm64 and osx-x64 (run 49731365612 artifact): minimum macOS 13.0.
   - Windows needs the VC++ 2015-2022 runtime (`VCRUNTIME140`, `MSVCP140`, plus `VCRUNTIME140_1` on x64) and the UCRT. Whether to bundle it is still open.
 - Not added: a hosted API site (docfx). It is optional and needs an owner decision on hosting.
 ### Remaining Phase 8 increments

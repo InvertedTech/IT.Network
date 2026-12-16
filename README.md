@@ -3,7 +3,7 @@
 IT.Network is a free, open-source .NET 10 peer-to-peer networking stack. It provides:
 
 - HyperDHT discovery and hole punching through the pinned [hyperdht-cpp](https://github.com/InvertedTech/hyperdht-cpp) fork (`native/hyperdht-cpp`);
-- mandatory authenticated hybrid post-quantum TLS 1.3 sessions (ML-KEM-1024 + X25519, ML-DSA-87 identities) over the DHT stream;
+- mandatory authenticated hybrid post-quantum TLS 1.3 sessions (`SecP384r1MLKEM1024`: ML-KEM-1024 + P-384, mutual ML-DSA-87 authentication) over the DHT stream;
 - stable peer identities with device delegation and recovery;
 - discovery with signed contact records, swarms, blind relays and adaptive connectivity;
 - multiplexed channels, streams and RPC (Protomux-compatible framing).
