@@ -8,7 +8,7 @@
 | 4 Secure sessions | **Gate passed** (2026-12-14): protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey. Increments 1–2 implemented (BC provider, KeyUpdate rekey, admission limits, OpenSSL interop, BC review, harness). Owner-approved deferrals: tier-2 rekey (to migration/resumption) and delegation exchange | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
 | 6 Multiplexing | **Gate passed** (2026-12-15, owner decisions; CI run 49656436191): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. Framing (with a session format byte), negotiation, stream, RPC and contact-record v1 frozen; defaults approved | See Phase 6 below |
-| 7 Adaptive connectivity | **In progress**: owner design decisions recorded (2026-12-15); implementation not started | See Phase 7 below |
+| 7 Adaptive connectivity | **In progress**: every gate item passed with tests and green CI (run 49689262441); ticket v1 and recovery v2 frozen; .NET fallback relay deferred (owner 2026-12-15). Remaining: owner confirmation of the Phase 7 assumptions | See Phase 7 below |
 | 8 | Pending | None |
 
 ## Open gates
@@ -20,9 +20,10 @@
 - Supported runtime matrix. (Rekey thresholds accepted 2026-12-14: KeyUpdate after 15 minutes or 1 GiB.)
 - Package names, publishing credentials and original code license (repo currently contains an AGPL-3.0 LICENSE).
 - Identity disclosure policy not separately approved; no additional concealment features.
+- Backlog (owner 2026-12-15): .NET fallback relay (decision 1 revised; see Phase 7 gate assessment).
 - Carried forward from Phase 5 (owner decisions 2026-12-14): LAN multicast (mDNS) discovery is a later item; serving signed contact records over the network moves to Phase 6 (multiplexed sessions, now implemented); the TLS 1.3 transient responder admission is accepted, and the Phase 6 mux read loop must read every session so rejected sessions close promptly (implemented and tested, see Phase 6).
 - Phase 6 owner decisions (2026-12-15, see Phase 6): wire formats frozen with a one-byte session format version, defaults approved (receive buffer 256 KiB, 64 remote channels), plain-channel overflow closes only that channel, `SwarmPeer.Session` approved.
-- Phase 7 owner decisions (2026-12-15, see Phase 7): native blind relay with a .NET fallback relay, open relays with limits, opt-in volunteer relays announced on a DHT topic, TLS 1.3 PSK resumption (`psk_dhe_ke`) subject to a BouncyCastle feasibility spike, automatic recovery of all channels. Still to freeze: .NET relay pairing format, PSK ticket format, channel sequencing format (session format version 2).
+- Phase 7 owner decisions (2026-12-15, see Phase 7): native blind relay (the .NET fallback relay was deferred to the backlog by the owner on 2026-12-15), open relays with limits, opt-in volunteer relays announced on a DHT topic, TLS 1.3 PSK resumption (`psk_dhe_ke`) subject to a BouncyCastle feasibility spike, automatic recovery of all channels. PSK ticket format v1 and recovery (channel sequencing) format v2 frozen (owner 2026-12-15).
 
 For each phase record date, commit, commands, platform, passed/failed/skipped tests, blockers, decisions requiring approval and next action.
 
@@ -1227,7 +1228,7 @@ All six recommendations were accepted:
 ### Owner decisions (2026-12-15)
 Questions asked one at a time with options and tradeoffs before any Phase 7 code was written.
 
-1. **Relay implementation: C.** The default is the native hyperdht-cpp blind relay. A .NET relay is the fallback: peers make raw HyperDHT connections to it, it pairs them by token and copies bytes, and the PQC TLS session runs end to end inside, so the relay cannot read payload.
+1. **Relay implementation: C.** The default is the native hyperdht-cpp blind relay. A .NET relay is the fallback: peers make raw HyperDHT connections to it, it pairs them by token and copies bytes, and the PQC TLS session runs end to end inside, so the relay cannot read payload. **Revised by the owner on 2026-12-15:** the .NET fallback is deferred to the backlog, and the native relay is the only Phase 7 relay.
    - The native `BlindRelayServer` exists but is not wired to a live node and has no C API. That needs a fork patch plus an end-to-end native test before we rely on it (04-networking: verify native relay support first).
    - The .NET pairing format needs an owner freeze before it ships.
 2. **Relay admission: A.** Relays are open to any client and protected by limits only:
@@ -1257,7 +1258,7 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
 2. IT.HyperDHT bindings: relayed connect, server relay-through, relay node.
 3. IT.Network.Relay app (Docker): configuration, health checks, limits.
 4. PSK resumption feasibility spike (gate for steps 6–7).
-5. .NET fallback relay and volunteer relays.
+5. .NET fallback relay (deferred by the owner, 2026-12-15) and volunteer relays (done, 7.7).
 6. Migration and resumption.
 7. Channel recovery (format version 2).
 8. Harness: relay selection, direct upgrade, migration events.
@@ -1323,7 +1324,7 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
 - **Assumption (owner to confirm).** Native rate caps are enforced by measurement, not shaping.
   - A pair that exceeds its sustained rate (with a 4 s burst allowance) is torn down, and the heavier sender's key is banned.
   - While the relay-wide rate over a window of at least 1 s exceeds its cap, new pairs are refused.
-  - Shaping would need changes inside libudx; the .NET fallback relay will shape instead.
+  - Shaping would need changes inside libudx. The .NET fallback relay that would have shaped is deferred (owner 2026-12-15).
 - **Finding:** when the relay drops a pair, the peers are not notified. libudx relay streams send no destroy packet, so each peer learns of the loss through its own stream timeout (about 18 s on loopback). This matches JS relays. The migration manager's reconnect and recovery layer (7.2) absorbs the delay; faster detection needs a liveness probe and is not assumed.
 - **Tests** (`test/test_relay_node.cpp`, loopback testnet):
   - a relayed 256 KiB echo is byte-exact, and the relay path is proven: the client's relay successes = 1, relay `pairs_total` = 1, and `bytes_relayed` >= 2 × payload;
@@ -1536,5 +1537,5 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
 - **Technical gate:** every item passed with the evidence above. CI run 49689262441 for f5e3d88 (it contains aa645c4 and 45e9a79) passed every required job: both native jobs, managed ubuntu x64 and arm64 and windows, and the three AOT jobs. macOS managed passed (non-blocking); macOS AOT was still queued (non-blocking).
 - **Not yet complete; owner decisions needed before Phase 7 is marked complete:**
   1. ~~Freeze ticket format v1~~ **frozen by the owner 2026-12-15**: 85 bytes `version(1)=1 | identity(32) | key(48) | lifetime seconds(uint32 LE)`, TLS 1.3 external PSK in `psk_dhe_ke` only, single use, 5 min default lifetime, no zero-RTT data. Recovery format v2 **frozen by the owner 2026-12-15**: format byte `2`, hello `kind(1) | session id(32) | received offset(uint64 LE)` (0 new, 1 resume, 2 accepted, 3 unknown), records `1 data offset(8)|length(4)|bytes` (at most 64 KiB), `2 ack offset(8)`, `3 ticket length(2)|ticket` (at most 256 bytes, responder to initiator), `4 close final offset(8)`; unknown record types fail the session. Option sizes and timeouts stay local and are not part of the format.
-  2. Whether the .NET fallback relay from decision 1 is still required now that the native relay is verified end to end. If it is, its pairing format needs a freeze.
+  2. ~~.NET fallback relay~~ **deferred to the backlog by the owner 2026-12-15**. Phase 7 relies on the native blind relay. Build the .NET relay only on a concrete need, for example shaping instead of disconnection or a managed relay implementation. It would still need native HyperDHT for its transport and its own frozen pairing format. No pairing format is defined.
   3. Confirm: PSK provisioning, rate caps disconnecting rather than shaping, relay key storage, port 49738, the direct-upgrade policy and backoff defaults, recovery ordering, and the volunteer topic name, limits and ordering.
