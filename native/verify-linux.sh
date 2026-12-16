@@ -19,3 +19,4 @@ dotnet test --project tests/IT.HyperDHT.Tests -c Release
 dotnet test --project tests/IT.Network.TestHarness.Tests -c Release
 dotnet test --project tests/IT.Network.NatProbe.Tests -c Release
 dotnet test --project tests/IT.Network.Relay.Tests -c Release
+dotnet test --project tests/IT.Network.Tests -c Release

@@ -31,5 +31,6 @@
     <Project Path="tests/IT.Network.Security.Tests/IT.Network.Security.Tests.csproj" />
     <Project Path="tests/IT.Network.Swarm.Tests/IT.Network.Swarm.Tests.csproj" />
     <Project Path="tests/IT.Network.TestHarness.Tests/IT.Network.TestHarness.Tests.csproj" />
+    <Project Path="tests/IT.Network.Tests/IT.Network.Tests.csproj" />
   </Folder>
 </Solution>

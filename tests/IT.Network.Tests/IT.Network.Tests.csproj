@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The isolated loopback testnet and native skip rules are shared with the IT.HyperDHT tests. -->
+    <Compile Include="..\IT.HyperDHT.Tests\TestNetwork.cs" Link="TestNetwork.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\IT.Network\IT.Network.csproj" />
+  </ItemGroup>
+
+</Project>
