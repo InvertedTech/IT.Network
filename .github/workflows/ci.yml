@@ -119,9 +119,83 @@ jobs:
       - name: Relay container test (key init, health, JS peers paired through the relay, SIGTERM)
         run: native/docker-relay-test.sh
 
-  native-win-x64:
-    name: Native build, ABI probe and smoke tests (win-x64)
-    runs-on: windows-2025
+  native-unix:
+    name: Native build, ABI probe and tests (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04-arm, rid: linux-arm64, kind: glibc }
+          - { os: ubuntu-24.04, rid: linux-musl-x64, kind: musl }
+          - { os: ubuntu-24.04-arm, rid: linux-musl-arm64, kind: musl }
+          - { os: macos-15, rid: osx-arm64, kind: macos }
+          - { os: macos-15-intel, rid: osx-x64, kind: macos }
+    runs-on: ${{ matrix.os }}
+    # macOS hosted runners are capacity-limited; a macOS failure or cancellation does not block (docs/STATUS.md).
+    continue-on-error: ${{ matrix.kind == 'macos' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: matrix.kind != 'musl'
+        with:
+          global-json-file: global.json
+
+      # Node.js is only the pinned JS interop oracle for tests (tests/interop); never used in production.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.kind != 'musl'
+        with:
+          node-version: 24.21.0
+
+      - name: Install pinned JS interop oracles (hyperdht 6.29.1, 6.37.0; hyperswarm 4.17.2)
+        if: matrix.kind != 'musl'
+        shell: bash
+        run: for d in tests/interop/hyperdht-*/ tests/interop/hyperswarm-*/; do (cd "$d" && npm ci --ignore-scripts --no-audit --no-fund); done
+
+      - name: Install native build dependencies (Linux)
+        if: matrix.kind == 'glibc'
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build pkg-config make
+
+      - name: Install native build dependencies (macOS)
+        if: matrix.kind == 'macos'
+        run: brew install ninja pkg-config
+
+      - name: Native build, ABI probe and tests (ITNET_REQUIRE_NATIVE=1, ITNET_REQUIRE_INTEROP=1)
+        if: matrix.kind != 'musl'
+        env:
+          ITNET_REQUIRE_INTEROP: "1"
+        run: native/verify-unix.sh
+
+      # Inside the pinned Alpine SDK image; no Node.js there, so interop tests report as skipped (ITNET_REQUIRE_INTEROP unset).
+      - name: Native build, ABI probe and tests in Alpine (ITNET_REQUIRE_NATIVE=1)
+        if: matrix.kind == 'musl'
+        run: native/verify-musl.sh
+
+      - name: Linkage evidence
+        run: native/inspect-linux.sh native/artifacts/${{ matrix.rid }}
+
+      - name: Upload native assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.rid }}
+          path: native/artifacts/${{ matrix.rid }}
+          if-no-files-found: error
+  native-windows:
+    name: Native build, ABI probe and tests (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, rid: win-x64, blocking: true }
+          # Native Windows ARM64 runner; non-blocking until its availability and toolchain are proven (docs/STATUS.md).
+          - { os: windows-11-arm, rid: win-arm64, blocking: false }
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ !matrix.blocking }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -152,6 +226,14 @@ jobs:
       - name: Consumer test (local packages)
         shell: pwsh
         run: native/consumer-test.ps1 -WorkDir "$env:RUNNER_TEMP/consumer"
+      - name: Upload native assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.rid }}
+          path: |
+            native/artifacts/${{ matrix.rid }}/hyperdht.dll
+            native/artifacts/${{ matrix.rid }}/uv.dll
+          if-no-files-found: error
 
   aot-smoke:
     name: Native AOT smoke (${{ matrix.rid }})

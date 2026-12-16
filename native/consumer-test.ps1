@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-  Package-layout consumer test for win-x64: packs IT.Network.Abstractions, IT.HyperDHT.Native and IT.HyperDHT with the
-  built win-x64 native assets into a temporary local feed, then restores, runs and publishes tests/consumer outside the
+  Package-layout consumer test for the host Windows RID (win-x64 or win-arm64): packs IT.Network.Abstractions, IT.HyperDHT.Native and IT.HyperDHT with the
+  built native assets of that RID into a temporary local feed, then restores, runs and publishes tests/consumer outside the
   repository. The packages are test-only and never published.
 .NOTES
   Unlike native/consumer-test.sh (Linux, clean container), this runs on the build host, which has the MSVC runtime
   installed. A clean Windows load depends on the open VC++ runtime packaging decision (docs/STATUS.md).
-  Requires native/artifacts/win-x64 (native/build-windows.ps1).
+  Requires native/artifacts/<rid> (native/build-windows.ps1).
 #>
 [CmdletBinding()]
 param(
@@ -17,6 +17,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $suffix = 'consumertest'
 $version = "0.0.0-$suffix"
+$rid = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'win-arm64' } else { 'win-x64' }
 
 function Invoke-Checked([scriptblock] $Command) {
     & $Command
@@ -24,8 +25,8 @@ function Invoke-Checked([scriptblock] $Command) {
 }
 
 foreach ($asset in 'hyperdht.dll', 'uv.dll') {
-    if (-not (Test-Path (Join-Path $root "native\artifacts\win-x64\$asset"))) {
-        throw "missing native\artifacts\win-x64\$asset; run native/build-windows.ps1 first"
+    if (-not (Test-Path (Join-Path $root "native\artifacts\$rid\$asset"))) {
+        throw "missing native\artifacts\$rid\$asset; run native/build-windows.ps1 first"
     }
 }
 
@@ -42,7 +43,7 @@ try {
     $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "IT.HyperDHT.Native.$version.nupkg"))
     try { $names = $zip.Entries.FullName } finally { $zip.Dispose() }
     Write-Host "native package assets: $(($names | Where-Object { $_ -like 'runtimes/*' }) -join ', ')"
-    foreach ($required in 'runtimes/win-x64/native/hyperdht.dll', 'runtimes/win-x64/native/uv.dll') {
+    foreach ($required in "runtimes/$rid/native/hyperdht.dll", "runtimes/$rid/native/uv.dll") {
         if ($names -notcontains $required) { throw "missing from package: $required" }
     }
 
@@ -68,9 +69,9 @@ try {
     try {
         Write-Host '== dotnet run (portable, runtimes/<rid>/native via deps.json)'
         Invoke-Checked { dotnet run -c Release -p:ItNetPackageVersion=$version }
-        Write-Host '== dotnet publish -r win-x64 (framework-dependent, RID-specific)'
+        Write-Host "== dotnet publish -r $rid (framework-dependent, RID-specific)"
         $out = Join-Path $WorkDir 'out'
-        Invoke-Checked { dotnet publish -c Release -r win-x64 --self-contained false -p:ItNetPackageVersion=$version -o $out --nologo -v:q }
+        Invoke-Checked { dotnet publish -c Release -r $rid --self-contained false -p:ItNetPackageVersion=$version -o $out --nologo -v:q }
         Get-ChildItem $out -Name | Where-Object { $_ -match 'hyperdht|^uv' }
         Invoke-Checked { & (Join-Path $out 'Consumer.exe') }
     }
