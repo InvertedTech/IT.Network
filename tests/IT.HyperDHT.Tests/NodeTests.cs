@@ -72,6 +72,8 @@ public sealed class NodeTests
         Assert.Equal(serverKey.PublicKey.ToArray(), client.RemotePublicKey.ToArray());
         Assert.Equal(network.Nodes[1].DefaultPublicKey.ToArray(), accepted.RemotePublicKey.ToArray());
         Assert.Equal(client.HandshakeHash.ToArray(), accepted.HandshakeHash.ToArray());
+        Assert.Equal(HyperDhtStreamPath.Direct, await client.GetPathAsync(Ct));
+        Assert.Equal(HyperDhtStreamPath.Direct, await accepted.GetPathAsync(Ct));
 
         // Larger than the 1 MiB pause threshold and many write chunks, to exercise both flow-control paths.
         var payload = RandomNumberGenerator.GetBytes((4 * 1024 * 1024) + 123);
@@ -92,6 +94,7 @@ public sealed class NodeTests
         Assert.Equal(0, await client.ReadAsync(new byte[1], Ct).AsTask().WaitAsync(Timeout, Ct));
         await client.Completion.WaitAsync(Timeout, Ct);
         Assert.True(client.IsClosed);
+        await Assert.ThrowsAsync<IOException>(() => client.GetPathAsync(Ct));
     }
 
     [Fact]

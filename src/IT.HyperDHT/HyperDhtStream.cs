@@ -270,6 +270,33 @@ internal sealed class StreamCore : NativeOperation
         }
     }
 
+    public async Task<HyperDhtStreamPath> GetPathAsync(CancellationToken cancellationToken)
+    {
+        int path;
+        try
+        {
+            path = await Node.Loop.InvokeAsync(PathOnLoop, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            path = -1;
+        }
+
+        return path switch
+        {
+            0 => HyperDhtStreamPath.Direct,
+            1 => HyperDhtStreamPath.Relayed,
+            2 => HyperDhtStreamPath.UpgradedToDirect,
+            _ => throw new IOException("The HyperDHT stream is closed."),
+        };
+    }
+
+    private unsafe int PathOnLoop()
+    {
+        var stream = _stream;
+        return stream is null ? -1 : HyperDhtNative.hyperdht_stream_path(stream);
+    }
+
     private void Consumed(int count)
     {
         var remaining = Interlocked.Add(ref _buffered, -count);
@@ -443,6 +470,18 @@ public sealed class HyperDhtStream : Stream
 
     /// <summary>Completes when the native stream has closed, for any reason.</summary>
     public Task Completion => _core.Closed;
+
+    /// <summary>
+    /// Reports the network path the stream is currently using. A relayed stream can move to the direct path on its
+    /// own when a later holepunch succeeds; it then reports <see cref="HyperDhtStreamPath.UpgradedToDirect"/>.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <exception cref="IOException">The stream has closed.</exception>
+    public Task<HyperDhtStreamPath> GetPathAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        return _core.GetPathAsync(cancellationToken);
+    }
 
     /// <inheritdoc />
     public override bool CanRead => Volatile.Read(ref _disposed) == 0;

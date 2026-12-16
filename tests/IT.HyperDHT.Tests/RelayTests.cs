@@ -31,6 +31,8 @@ public sealed class RelayTests
         var accept = server.AcceptAsync(Ct).AsTask();
         await using var client = await network.Nodes[2].ConnectAsync(serverKey.PublicKey, connectOptions, Ct).WaitAsync(Timeout, Ct);
         await using var accepted = await accept.WaitAsync(Timeout, Ct);
+        Assert.Equal(HyperDhtStreamPath.Relayed, await client.GetPathAsync(Ct));
+        Assert.Equal(HyperDhtStreamPath.Relayed, await accepted.GetPathAsync(Ct));
 
         var payload = RandomNumberGenerator.GetBytes((256 * 1024) + 7);
         var send = Task.Run(async () =>

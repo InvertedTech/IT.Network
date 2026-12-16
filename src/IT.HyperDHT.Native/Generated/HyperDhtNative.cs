@@ -120,6 +120,9 @@ namespace IT.HyperDHT.Native.Interop
         public static extern int hyperdht_stream_is_open([NativeTypeName("const hyperdht_stream_t *")] hyperdht_stream_s* stream);
 
         [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int hyperdht_stream_path([NativeTypeName("const hyperdht_stream_t *")] hyperdht_stream_s* stream);
+
+        [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern int hyperdht_stream_set_on_udp_message([NativeTypeName("hyperdht_stream_t *")] hyperdht_stream_s* stream, [NativeTypeName("hyperdht_udp_msg_cb")] delegate* unmanaged[Cdecl]<byte*, nuint, void*, void> cb, void* userdata);
 
         [DllImport("hyperdht", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
