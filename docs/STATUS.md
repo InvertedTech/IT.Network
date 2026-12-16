@@ -1452,4 +1452,89 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
 - **CI for 36eca75 (run 49677047599) failed:** `Concurrent_migrations_and_transport_loss_keep_the_stream_intact` failed on ubuntu-24.04 at `Assert.True(client.Recoveries >= 1)`. Every other job passed.
   - Cause: a test race. The 3 MiB transfer can finish before the 50 ms transport kill, and the assertion then runs before the recovery that the kill forces.
   - The test now waits (bounded) for the recovery and the Connected state. The product code is unchanged.
-  - Windows `ResumableSessionTests`: 12/12 in 5 consecutive runs.- **Still open in Phase 7:** the .NET fallback relay and volunteer relays (the pairing format needs an owner freeze); harness events for relay selection, direct upgrade and migration; `03-security.md` updates; and the gate assessment.
+  - Windows `ResumableSessionTests`: 12/12 in 5 consecutive runs.
+- **CI for 6b73670 (run 49685223904):** every required job passed: both native jobs, managed ubuntu x64 and arm64 and windows, and the three AOT jobs. The macOS jobs are non-blocking and were still queued when this was recorded.
+
+#### 7.7: Volunteer relays (decision 3)
+
+- **`VolunteerRelay` (src/IT.Network/Connectivity/VolunteerRelay.cs):** starts the native blind relay on the node under a relay key, announces it on `DiscoveryTopics.Public("it.network/volunteer-relay/v1")`, and re-announces every 5 min. If the first announcement fails, the relay is stopped. Disposal withdraws the announcement (best effort, 5 s) and then stops the relay.
+  - The topic reuses the frozen v1 public-topic derivation; only the name is new.
+  - `DiscoverAsync` looks up the topic, removes duplicates and excluded keys, and shuffles the result with `RandomNumberGenerator.Shuffle`.
+- **Connector:** `UseVolunteerRelays` is off by default and `MaxVolunteerRelays` defaults to 3 (valid range 1–16). Volunteers are discovered lazily, only after direct and every dedicated relay have failed. Discovery excludes the dedicated relays, the node's own key, the target and the last volunteer used.
+  - A recovery from a volunteer path tries that volunteer first.
+  - `PathChanged` and `AdaptiveConnection.RelayKind` report `Dedicated`, `Volunteer` or `None`. `RelayIndex` is -1 for volunteers.
+- **Assumptions (owner to confirm):**
+  - The topic name.
+  - The tight default limits: 64 sessions (2 per key), 16 pairs (2 per key), 32 pending pairings, 15 s pairing timeout, 30 s idle timeout, 5 min ban, 1 MiB/s per pair and 4 MiB/s per relay.
+  - The ordering: volunteers come after dedicated relays, at most 3, shuffled.
+- **Privacy and abuse:** a volunteer's address is public on the DHT and it carries strangers' ciphertext. A client that opts in exposes its address and traffic pattern to unvetted relays. This is documented in the class docs and in `03-security.md`.
+- **Test:** `Volunteer_relays_are_used_only_when_opted_in_and_withdraw_on_dispose`:
+  - Discovery finds the volunteer, and an exclusion hides it.
+  - With the option off the connect fails with `IOException`.
+  - With the option on, the path is Relayed with kind Volunteer, index -1 and an MLKEM1024 group. The volunteer records 1 pair and at least 2 × 256 KiB relayed.
+  - After disposal, discovery eventually returns nothing.
+  - `MaxVolunteerRelays = 17` is rejected.
+- **Commands:**
+  - WSL `native/verify-linux.sh` with `ITNET_REQUIRE_NATIVE=1`: exit 0, 107 exports, every suite passed, `IT.Network.Tests` 9/9. Then `IT.Network.Tests` alone: 9/9 in 2 further runs.
+  - Windows `IT.Network.Tests`: 9 total, 2 passed, 7 skipped (native assets are not present locally).
+  - The WSL workspace moved from `/tmp` to `/root/gen`, because WSL clears `/tmp` on restart (see the invalid run in 7.6).
+- **Commit:** aa645c4.
+
+#### 7.8: Harness: relay selection, direct upgrade and migration events
+
+- **`ConnectivitySession` (apps/IT.Network.TestHarness), with a new "Adaptive connectivity" section in the main window.** It can:
+  - start an adaptive listener, optionally with holepunching off;
+  - connect by listen key and expected peer ID through ordered dedicated relay keys, with opt-in volunteers and an optional direct upgrade;
+  - run a dedicated relay or volunteer as a relay, show relay statistics, and find volunteers;
+  - send UTF-8 messages over the logical session;
+  - toggle "Allow LAN/loopback direct", which forces relays on one machine.
+- **Logged events:**
+  - relay selection with the candidate summary;
+  - `PathChanged` (migrated, transport upgraded in place, recovered), with the handshake kind and key-exchange group;
+  - `DirectUpgradeFailed`, with the attempt number, error type and next delay;
+  - session state changes and recoveries;
+  - the library's own connector, relay and volunteer logs.
+- **Display:** each connection shows path, relay kind and index, state, recoveries, migrations, upgrade attempts and failures, and the key-exchange group. The responder's path comes from `AdaptiveListener.GetPathAsync`, and "path unavailable" is shown when it cannot be read. Only public keys and peer IDs are displayed.
+- **Tests (`tests/IT.Network.TestHarness.Tests/ConnectivitySessionTests.cs`):**
+  - Invalid input fails without starting anything.
+  - On a three-node loopback network, with node A as the relay and B with holepunching off:
+    - the first path is "Relayed via dedicated relay #0";
+    - messages flow both ways;
+    - the relay records a pair;
+    - allowing local direct produces "migrated to path Direct without losing bytes; resumed hybrid handshake, SecP384r1MLKEM1024", after which messages flow both ways on the direct path;
+    - the volunteer relay is found by another node;
+    - stopping the nodes stops the listener and the relay.
+  - The first run failed: the test expected a "full" handshake on migration, but migration is designed to use the ticket (psk_dhe_ke, still a fresh hybrid exchange). The expectation was corrected, and the failure message now includes the logs.
+- **Commands:**
+  - Windows `dotnet build IT.Network.slnx -c Release`: 0 warnings, 0 errors.
+  - WSL `IT.Network.TestHarness.Tests` with `ITNET_REQUIRE_NATIVE=1`: 19/19 in 3 consecutive runs.
+  - Windows `IT.Network.TestHarness.Tests`: 19 total, 15 passed, 4 skipped (they need native assets).
+- **Commit:** 45e9a79.
+
+#### 7.9: Security documentation
+
+- `docs/03-security.md` gained "Phase 7 implementation notes". The confirmed requirements text is unchanged. The notes cover:
+  - The resumption trade-off. A resumed connection is authenticated by the previous session's PSK instead of new ML-DSA-87 signatures, but it still runs a fresh hybrid exchange.
+  - Ticket behaviour: tickets are single-use and live 5 min; the store holds at most 10,000 tickets; zero-RTT data is never sent.
+  - No downgrade fallback when security checks fail.
+  - What relays can observe.
+  - Rate caps disconnect a peer rather than shaping its traffic (owner to confirm).
+  - Volunteer privacy and abuse.
+
+#### Phase 7 gate assessment (docs/phases/07.md)
+
+| Gate item | Evidence | Result |
+|---|---|---|
+| Direct and relayed encrypted transfer | `AdaptiveConnectivityTests.Direct_path_is_preferred_and_carries_the_pqc_session`, `Relay_fallback_carries_only_ciphertext_of_the_pqc_session`, volunteer test, harness `RelaySelectionDirectUpgradeAndMigration…` | Passed (WSL native, see 7.6–7.8) |
+| Relay cannot read payload | Native blind relay forwards ciphertext of the TLS 1.3 PQC session. `MaliciousRelayTests`: the recording holds no plaintext marker or peer ID, and tampering or replay fails the transport. Relay byte counts are at least 2 × payload. | Passed |
+| Fresh hybrid on migration | `Direct_upgrade_migrates_a_live_transfer_byte_exact_with_a_fresh_handshake` (MLKEM1024 group, resumed psk_dhe_ke); `Interrupted_stream_transfer_resumes_byte_exact_over_fresh_resumed_handshakes`; harness migration log | Passed |
+| Expired/replayed resumption rejected | `ResumptionTests.Replayed_ticket_is_rejected`, `Ticket_expired_at_the_responder_is_rejected`, `Ticket_expired_at_the_client_is_not_sent`, `Tampered_ticket_key_fails_the_binder_check`, `Ticket_is_rejected_by_another_responder_or_without_a_store`; `ResumableSessionTests.Resumption_is_rejected_for_another_peer_unknown_session_or_foreign_ticket`, `Stale_ticket_falls_back_to_a_full_handshake` | Passed |
+| Bounded buffers | `Unacked_bytes_are_bounded_and_writes_wait_while_suspended`, `Store_bounds_outstanding_tickets_and_revokes_by_context`, listener and relay limits (7.5, 7.6) | Passed |
+| Duplicate suppression and safe recovery | `Duplicates_are_dropped_and_gaps_fail_the_session`, `Concurrent_migrations_and_transport_loss_keep_the_stream_intact`, `Losing_the_relay_recovers_through_the_next_relay_without_losing_bytes`, `Unknown_session_after_responder_restart_fails_fast_as_transport_lost` | Passed |
+| Non-idempotent RPC not blindly replayed | `Rpc_in_flight_during_transport_loss_runs_exactly_once`, `Expired_recovery_window_reports_unknown_outcome_without_replay`, `RpcAndNegotiationTests.A_closed_channel_fails_pending_calls_without_replaying_them` | Passed |
+
+- **Technical gate:** every item passed with the evidence above. CI for the final commits is recorded below once it completes.
+- **Not yet complete; owner decisions needed before Phase 7 is marked complete:**
+  1. Freeze ticket format v1 and resumable-session recovery format v2.
+  2. Whether the .NET fallback relay from decision 1 is still required now that the native relay is verified end to end. If it is, its pairing format needs a freeze.
+  3. Confirm: PSK provisioning, rate caps disconnecting rather than shaping, relay key storage, port 49738, the direct-upgrade policy and backoff defaults, recovery ordering, and the volunteer topic name, limits and ordering.
