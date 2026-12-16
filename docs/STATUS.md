@@ -8,7 +8,7 @@
 | 4 Secure sessions | **Gate passed** (2026-12-14): protocol selected (owner 2026-12-14): TLS 1.3 via BouncyCastle, `SecP384r1MLKEM1024`, mutual ML-DSA-87, two-tier rekey. Increments 1–2 implemented (BC provider, KeyUpdate rekey, admission limits, OpenSSL interop, BC review, harness). Owner-approved deferrals: tier-2 rekey (to migration/resumption) and delegation exchange | See Phase 4 below; `docs/evidence/phase4-protocol-selection.md` |
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
 | 6 Multiplexing | **Gate passed** (2026-12-15, owner decisions; CI run 49656436191): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. Framing (with a session format byte), negotiation, stream, RPC and contact-record v1 frozen; defaults approved | See Phase 6 below |
-| 7 Adaptive connectivity | **In progress**: every gate item passed with tests and green CI (run 49689262441); ticket v1 and recovery v2 frozen; .NET fallback relay deferred (owner 2026-12-15). Remaining: owner confirmation of the Phase 7 assumptions | See Phase 7 below |
+| 7 Adaptive connectivity | **Gate passed** (2026-12-15, owner decisions; CI run 49689262441): direct, dedicated-relay and opt-in volunteer paths over the native blind relay; PSK resumption (`psk_dhe_ke`) and recovery of all channels; live migration on direct upgrade; relay service and container; harness. Ticket v1 and recovery v2 frozen; .NET fallback relay deferred; Phase 7 defaults confirmed | See Phase 7 below |
 | 8 | Pending | None |
 
 ## Open gates
@@ -23,7 +23,7 @@
 - Backlog (owner 2026-12-15): .NET fallback relay (decision 1 revised; see Phase 7 gate assessment).
 - Carried forward from Phase 5 (owner decisions 2026-12-14): LAN multicast (mDNS) discovery is a later item; serving signed contact records over the network moves to Phase 6 (multiplexed sessions, now implemented); the TLS 1.3 transient responder admission is accepted, and the Phase 6 mux read loop must read every session so rejected sessions close promptly (implemented and tested, see Phase 6).
 - Phase 6 owner decisions (2026-12-15, see Phase 6): wire formats frozen with a one-byte session format version, defaults approved (receive buffer 256 KiB, 64 remote channels), plain-channel overflow closes only that channel, `SwarmPeer.Session` approved.
-- Phase 7 owner decisions (2026-12-15, see Phase 7): native blind relay (the .NET fallback relay was deferred to the backlog by the owner on 2026-12-15), open relays with limits, opt-in volunteer relays announced on a DHT topic, TLS 1.3 PSK resumption (`psk_dhe_ke`) subject to a BouncyCastle feasibility spike, automatic recovery of all channels. PSK ticket format v1 and recovery (channel sequencing) format v2 frozen (owner 2026-12-15).
+- Phase 7 owner decisions (2026-12-15, see Phase 7): native blind relay (the .NET fallback relay was deferred to the backlog by the owner on 2026-12-15), open relays with limits, opt-in volunteer relays announced on a DHT topic, TLS 1.3 PSK resumption (`psk_dhe_ke`) subject to a BouncyCastle feasibility spike, automatic recovery of all channels. PSK ticket format v1 and recovery (channel sequencing) format v2 frozen (owner 2026-12-15). Every Phase 7 assumption confirmed (owner 2026-12-15); gate passed.
 
 For each phase record date, commit, commands, platform, passed/failed/skipped tests, blockers, decisions requiring approval and next action.
 
@@ -1321,7 +1321,7 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
   - pending pairings (1024);
   - pairing timeout 15 s; idle timeout 60 s; bans of 60 s;
   - per-pair and relay-wide rate caps, which default to unlimited and are set by the operator.
-- **Assumption (owner to confirm).** Native rate caps are enforced by measurement, not shaping.
+- **Confirmed by the owner 2026-12-15 (was an assumption).** Native rate caps are enforced by measurement, not shaping: a peer over a cap is disconnected and banned.
   - A pair that exceeds its sustained rate (with a 4 s burst allowance) is torn down, and the heavier sender's key is banned.
   - While the relay-wide rate over a window of at least 1 s exceeds its cap, new pairs are refused.
   - Shaping would need changes inside libudx. The .NET fallback relay that would have shaped is deferred (owner 2026-12-15).
@@ -1367,12 +1367,12 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
 #### 7.5: Relay service (`apps/IT.Network.Relay`) and container test
 
 - **Service:** a standalone relay node. It joins a private DHT (bootstrap list required) or the public DHT, starts `HyperDhtNode.StartRelayAsync` with every limit configurable by option or `ITNET_RELAY_*` variable, and logs statistics periodically. Every 10 s it rewrites a heartbeat file from the native loop; `--healthcheck` requires it to be no older than 30 s. Shutdown on SIGTERM/SIGINT is clean, and exit codes are 0, 1, 64, 66 and 70. Operator documentation, including what the relay can observe, is in `apps/IT.Network.Relay/README.md`.
-- **Assumption (owner to confirm): relay key storage.**
+- **Relay key storage (confirmed by the owner 2026-12-15):**
   - The relay's HyperDHT seed is stored as an `IT.Identity` `EncryptedKeyFile`: content type `it.network.relay-seed`, Argon2id, AES-256-GCM, mode 0600.
   - The passphrase comes from a file, a Docker secret by default, of 16–1024 bytes; one trailing newline is stripped.
   - `--init-key` creates the file and refuses to overwrite it. A missing or undecryptable key exits 66; a key is never generated silently.
   - Reason: peers name the relay by its public key, so the key must survive restarts. The approved Phase 3 key-file format avoids storing the seed in plaintext.
-- **Assumption (owner to confirm):** the default relay port is 49738/udp, the bootstrap port plus one.
+- **Confirmed by the owner 2026-12-15:** the default relay port is 49738/udp, the bootstrap port plus one.
 - **Image (`apps/IT.Network.Relay/Dockerfile`):**
   - the same three stages and digest-pinned base images as the bootstrap image;
   - non-root `app` user, with a `/data` volume owned by it;
@@ -1419,8 +1419,8 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
   - A successful direct dial migrates the session with `MigrateAsync`, so bytes in flight are not lost.
   - The events are `PathChanged` (Recovered, Migrated, TransportUpgraded) and `DirectUpgradeFailed`. Exceptions from handlers are caught and logged.
   - The listener bounds the session count (1024), concurrent handshakes (64) and the accept backlog (64), and owns the ticket store.
-- **Assumptions (owner to confirm):**
-  - The backoff defaults above.
+- **Confirmed by the owner 2026-12-15 (were assumptions):**
+  - The direct-upgrade policy and backoff defaults above: on by default, first attempt after 30 s, doubling to 15 min, path check every 5 s.
   - A recovery from a relayed path tries the same relay first, then the other relays, and direct last. Otherwise a failed direct attempt (15 s) plus a dead relay (20 s) would exceed the 30 s default recovery window. The background upgrade looks for direct afterwards.
   - `RelayIndex` is -1 on a direct path and also when the responder chose the relay itself.
 - **Code review (agent) found three issues, all fixed before commit:**
@@ -1464,7 +1464,7 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
 - **Connector:** `UseVolunteerRelays` is off by default and `MaxVolunteerRelays` defaults to 3 (valid range 1–16). Volunteers are discovered lazily, only after direct and every dedicated relay have failed. Discovery excludes the dedicated relays, the node's own key, the target and the last volunteer used.
   - A recovery from a volunteer path tries that volunteer first.
   - `PathChanged` and `AdaptiveConnection.RelayKind` report `Dedicated`, `Volunteer` or `None`. `RelayIndex` is -1 for volunteers.
-- **Assumptions (owner to confirm):**
+- **Confirmed by the owner 2026-12-15 (were assumptions):**
   - The topic name.
   - The tight default limits: 64 sessions (2 per key), 16 pairs (2 per key), 32 pending pairings, 15 s pairing timeout, 30 s idle timeout, 5 min ban, 1 MiB/s per pair and 4 MiB/s per relay.
   - The ordering: volunteers come after dedicated relays, at most 3, shuffled.
@@ -1519,7 +1519,7 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
   - Ticket behaviour: tickets are single-use and live 5 min; the store holds at most 10,000 tickets; zero-RTT data is never sent.
   - No downgrade fallback when security checks fail.
   - What relays can observe.
-  - Rate caps disconnect a peer rather than shaping its traffic (owner to confirm).
+  - Rate caps disconnect a peer rather than shaping its traffic (confirmed by the owner 2026-12-15).
   - Volunteer privacy and abuse.
 
 #### Phase 7 gate assessment (docs/phases/07.md)
@@ -1534,8 +1534,8 @@ Questions asked one at a time with options and tradeoffs before any Phase 7 code
 | Duplicate suppression and safe recovery | `Duplicates_are_dropped_and_gaps_fail_the_session`, `Concurrent_migrations_and_transport_loss_keep_the_stream_intact`, `Losing_the_relay_recovers_through_the_next_relay_without_losing_bytes`, `Unknown_session_after_responder_restart_fails_fast_as_transport_lost` | Passed |
 | Non-idempotent RPC not blindly replayed | `Rpc_in_flight_during_transport_loss_runs_exactly_once`, `Expired_recovery_window_reports_unknown_outcome_without_replay`, `RpcAndNegotiationTests.A_closed_channel_fails_pending_calls_without_replaying_them` | Passed |
 
-- **Technical gate:** every item passed with the evidence above. CI run 49689262441 for f5e3d88 (it contains aa645c4 and 45e9a79) passed every required job: both native jobs, managed ubuntu x64 and arm64 and windows, and the three AOT jobs. macOS managed passed (non-blocking); macOS AOT was still queued (non-blocking).
-- **Not yet complete; owner decisions needed before Phase 7 is marked complete:**
+- **Gate passed 2026-12-15.** Every owner decision below is resolved. with the evidence above. CI run 49689262441 for f5e3d88 (it contains aa645c4 and 45e9a79) passed every required job: both native jobs, managed ubuntu x64 and arm64 and windows, and the three AOT jobs. macOS managed passed (non-blocking); macOS AOT was still queued (non-blocking).
+- **Owner decisions (all resolved 2026-12-15):**
   1. ~~Freeze ticket format v1~~ **frozen by the owner 2026-12-15**: 85 bytes `version(1)=1 | identity(32) | key(48) | lifetime seconds(uint32 LE)`, TLS 1.3 external PSK in `psk_dhe_ke` only, single use, 5 min default lifetime, no zero-RTT data. Recovery format v2 **frozen by the owner 2026-12-15**: format byte `2`, hello `kind(1) | session id(32) | received offset(uint64 LE)` (0 new, 1 resume, 2 accepted, 3 unknown), records `1 data offset(8)|length(4)|bytes` (at most 64 KiB), `2 ack offset(8)`, `3 ticket length(2)|ticket` (at most 256 bytes, responder to initiator), `4 close final offset(8)`; unknown record types fail the session. Option sizes and timeouts stay local and are not part of the format.
   2. ~~.NET fallback relay~~ **deferred to the backlog by the owner 2026-12-15**. Phase 7 relies on the native blind relay. Build the .NET relay only on a concrete need, for example shaping instead of disconnection or a managed relay implementation. It would still need native HyperDHT for its transport and its own frozen pairing format. No pairing format is defined.
-  3. Confirm: PSK provisioning, rate caps disconnecting rather than shaping, relay key storage, port 49738, the direct-upgrade policy and backoff defaults, recovery ordering, and the volunteer topic name, limits and ordering.
+  3. **Confirmed by the owner 2026-12-15:** rate caps disconnect and ban rather than shape; the relay seed is stored as an encrypted key file with a passphrase file; relay port 49738/udp; direct upgrade on by default (30 s doubling to 15 min, 5 s path check); recovery from a relayed path tries the same relay, then the other relays, then volunteers, then direct. PSK provisioning as implemented (responder-issued in-band over the established session, memory only, single use, 5 min, bound to peer and context); the volunteer topic name `it.network/volunteer-relay/v1`, the tight default limits, and the ordering (after dedicated relays, at most 3, shuffled, off by default).
