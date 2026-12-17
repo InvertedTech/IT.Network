@@ -1688,6 +1688,7 @@ The Phase 8 gate cannot pass until the owner answers these. The questions were p
      - `native/sbom.sh`: 16 components.
      - `native/consumer-test.ps1 -SourceFeed <feed> -Version 0.0.0-idtest`: exit 0, `consumer ok: 262144 bytes over a Direct PQC session (SecP384r1MLKEM1024)`.
      - `dotnet build IT.Network.slnx -c Release`: 0 warnings, 0 errors.
+     - CI run 50149110664 (4a9115a, with the lock files): all jobs succeeded, including the package job (pack, validation, SBOM) and the consumer matrix on `InvertedTech.Network`.
    - Remaining owner actions:
      - give the organization at least two owners;
      - request the prefix reservation: deferred by the owner on 2026-12-17 until packages have been pushed to NuGet.org;
