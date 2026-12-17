@@ -12,8 +12,14 @@ set -euo pipefail
 
 seconds="${1:-60}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+# ITNET_WORK_DIR keeps the build for investigation (it must not exist yet); by default a temporary directory is removed.
+if [ -n "${ITNET_WORK_DIR:-}" ]; then
+  mkdir "$ITNET_WORK_DIR"
+  work="$(cd "$ITNET_WORK_DIR" && pwd)"
+else
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+fi
 out="${ITNET_FUZZ_OUT:-$work/out}"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
@@ -33,8 +39,11 @@ case "$(pkg-config --modversion libuv)" in
   *) echo "libuv $(pkg-config --modversion libuv) is not the required 1.51.x" >&2; exit 1 ;;
 esac
 
+# The fork's fuzz project expects libuv and libsodium on the system paths (its udx target does not use the pkg-config
+# include directories), so the pinned prefix is passed explicitly.
 cmake -S "$src/fuzz" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+  -DCMAKE_C_FLAGS="-I$work/prefix/include" -DCMAKE_CXX_FLAGS="-I$work/prefix/include" \
   -DCMAKE_BUILD_RPATH="$work/prefix/lib;$work/prefix/lib64" \
   -DCMAKE_EXE_LINKER_FLAGS="-L$work/prefix/lib -L$work/prefix/lib64"
 cmake --build "$work/build"

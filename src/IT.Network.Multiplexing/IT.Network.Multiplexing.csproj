@@ -10,6 +10,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="IT.Network.Multiplexing.Tests" />
+    <!-- Coverage-guided fuzz harness (tests/fuzz). -->
+    <InternalsVisibleTo Include="IT.Network.Fuzz" />
   </ItemGroup>
 
   <ItemGroup>

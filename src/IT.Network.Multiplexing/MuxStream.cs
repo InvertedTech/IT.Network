@@ -437,7 +437,7 @@ public sealed class MuxStream : Stream
         return window;
     }
 
-    private static byte[] EncodeHandshake(int window, ReadOnlySpan<byte> application)
+    internal static byte[] EncodeHandshake(int window, ReadOnlySpan<byte> application)
     {
         var buffer = new byte[CompactEncoding.UintLength(HandshakeFormat) + CompactEncoding.UintLength((ulong)window) + application.Length];
         var offset = CompactEncoding.WriteUint(buffer, HandshakeFormat);

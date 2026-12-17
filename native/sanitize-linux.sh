@@ -10,10 +10,17 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
-# A copy, so npm ci and the build never write into the submodule.
-cp -R "$here/hyperdht-cpp" "$work/src"
+# ITNET_WORK_DIR keeps the build for investigation (it must not exist yet); by default a temporary directory is removed.
+if [ -n "${ITNET_WORK_DIR:-}" ]; then
+  mkdir "$ITNET_WORK_DIR"
+  work="$(cd "$ITNET_WORK_DIR" && pwd)"
+else
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+fi
+# A copy, so npm ci and the build never write into the submodule. ITNET_HYPERDHT_SRC may name another checkout
+# of the pinned fork (for example a Linux clone when the repository is checked out on Windows with CRLF).
+cp -R "${ITNET_HYPERDHT_SRC:-$here/hyperdht-cpp}" "$work/src"
 src="$work/src"
 
 cmake -S "$src/deps/libuv" -B "$work/libuv" -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -43,7 +50,8 @@ cmake --build "$work/build"
 # Every test binary must carry the ASan runtime, or the run would prove nothing.
 for binary in "$work"/build/test_*; do
   [ -x "$binary" ] || continue
-  if ! nm -C "$binary" 2>/dev/null | grep -q '__asan_init'; then
+  # grep reads all of nm's output: with grep -q, nm can die of SIGPIPE and pipefail would report a false negative.
+  if ! nm -C "$binary" 2>/dev/null | grep '__asan_init' >/dev/null; then
     echo "$binary is not built with AddressSanitizer" >&2; exit 1
   fi
 done
