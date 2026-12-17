@@ -1805,6 +1805,15 @@ Implemented by the agent on 2026-12-17. CI proof is pending (see the end of this
   - New test `MultiplexerTests.Rejecting_or_closing_while_the_multiplexer_shuts_down_does_not_throw`: fails without the fix (`ArgumentOutOfRangeException`) and passes with it.
   - The crash input replayed 200 times: 36/200 failures before the fix, 0/200 after.
   - `IT.Network.Multiplexing.Tests`: 71/71 passed.
+- **Second finding (fixed), from the first CI run (50182202181, job `fuzz-managed`, target `mux`):** `KeyNotFoundException` in `Multiplexer.AcceptLocked`.
+  - Cause: the same pattern as the first finding, in more places. A detach removed the channel from the tables under the lock, but the channel only became `Closed` later, outside the lock (`MarkClosed`). Likewise, `OnOpen` made a paired channel `Open` outside the lock. A concurrent `Accept` or `Close` in that window acted on a stale `Pending`, `Opening` or `Open` state:
+    - Accept after the peer closed a pending request: this crash.
+    - Close of an opening channel after the peer's reject: it could clear an identifier slot that had already been reused.
+    - Close in the window before `MarkOpen`: the channel was then reopened.
+  - Fix: every state change now happens under the multiplexer lock, together with the table update, in `CloseChannel`, `CloseOverflowed`, `OnClose`, `OnReject`, `DetachAllLocked`, `OnOpen` and `AcceptLocked`. Task and queue completion stays outside the lock.
+  - New test `MultiplexerTests.Accepting_while_the_peer_closes_the_request_does_not_throw`: 2000 opens cancelled immediately against a concurrent accept loop. It fails without the fix (`KeyNotFoundException: 'race##'`) and passed 5 of 5 runs with it.
+  - The CI crash input replayed 200 times on Windows: 19/200 failures without the fix, 0/200 with it.
+  - `IT.Network.Multiplexing.Tests`: 72/72 passed. Whole solution (Release): 398 tests, 332 passed, 66 skipped (external or live), 0 failed. Build: 0 warnings.
   - Harness bug found on the way: instrumented code must not run before `LibFuzzer.Run`, so the target is resolved on the first input.
 - **Runs (WSL, 2026-12-17, 60 s per target, both exit 0, no findings):**
   - Managed (instrumented, after the fix), executions per target: `mux` 62,651; `negotiation` 730,509; `muxstream-handshake` 1,018,898; `identity` 678,518; `peerid` 904,688; `keyfile` 889,102; `dht` 1,076,999; `tls-server` 26,606; `tls-client` 50,847. That is about 5.4M in total.
@@ -1829,7 +1838,15 @@ Implemented by the agent on 2026-12-17. CI proof is pending (see the end of this
 - `IT.Network.Architecture.Tests`: 4/4 passed.
 - actionlint: no findings.
 
-**CI proof:** pending. Required: `native-sanitizers`, `fuzz-native` and `fuzz-managed` succeed, and both Windows native jobs and the package job's scanner pass with CFG enforced.
+**CI proof.**
+- Run 50182202181 (commit 2999c2d) passed every job except `fuzz-managed`:
+  - `native-sanitizers`: the fork unit suite under ASan, LSan and UBSan on ubuntu-24.04, with no exclusions and with Node.js.
+  - `fuzz-native`: 9 targets × 60 s, no crashes.
+  - Both Windows native jobs, built with `/guard:cf`.
+  - The package job's `native-scan.txt`: `16 files scanned, 0 with policy failures`. Control Flow Guard reported ok for `hyperdht.dll` (win-x64 1015 and win-arm64 1012 CF function table entries) and `uv.dll` (359 entries each).
+  - All managed, native and AOT jobs.
+- `fuzz-managed` failed on the second finding above; it is fixed.
+- Still to record: a fully green run.
 
 ### Remaining Phase 8 work
 - 8.8 CI proof (above).
