@@ -1693,7 +1693,7 @@ The Phase 8 gate cannot pass until the owner answers these. The questions were p
      - give the organization at least two owners;
      - request the prefix reservation: deferred by the owner on 2026-12-17 until packages have been pushed to NuGet.org;
      - ~~configure trusted publishing under the organization (item 3)~~ done 2026-12-17.
-3. **Credentials, environments and release approval: PARTLY DONE 2026-12-17.**
+3. **Credentials, environments and release approval: PARTLY DONE 2026-12-17 (both channels configured; release approval open).**
    - Done (stable channel, NuGet.org):
      - The owner (nuget.org user `IT.Phillip`) created the trusted publishing policy "Github IT.Network policy". The owner's screenshot shows:
        - Active; package owner `InvertedTech`;
@@ -1707,7 +1707,7 @@ The Phase 8 gate cannot pass until the owner answers these. The questions were p
      - The agent set repository variable `ITNET_NUGET_USER=IT.Phillip`.
      - The repo is public, so the policy is temporarily active and becomes permanent after the first successful publish. If `IT.Phillip` leaves the organization, the policy stops working.
    - Open:
-     - Development channel: keep GitHub Packages (environment `github-packages`, not created yet) or publish previews to NuGet.org.
+     - ~~Development channel~~ DECIDED 2026-12-17 by the owner (option A): previews go to GitHub Packages and stable releases to NuGet.org, as `release.yml` already does. The owner first picked B, then corrected it to A before any change was made. The agent created environment `github-packages` (required reviewer `phillipfisher`, deployment branches `main` only) through the API. Consumers of previews need a GitHub token with `read:packages`; GitHub Packages requires it even for public packages.
      - Additional reviewers.
      - `vars.ITNET_RELEASE_APPROVED=true`: set only when a release is approved; not set.
      - Nothing has been published; the publish path is unexecuted.
