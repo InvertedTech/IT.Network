@@ -1691,11 +1691,25 @@ The Phase 8 gate cannot pass until the owner answers these. The questions were p
    - Remaining owner actions:
      - give the organization at least two owners;
      - request the prefix reservation;
-     - configure trusted publishing under the organization (item 3).
-3. **Credentials, environments and release approval.**
-   - Create the `github-packages` and `nuget-org` environments with required reviewers.
-   - Configure the NuGet.org trusted publishing policy (InvertedTech/IT.Network, `release.yml`, `nuget-org`) and set `vars.ITNET_NUGET_USER`.
-   - Set `vars.ITNET_RELEASE_APPROVED=true` only when a release is approved.
+     - ~~configure trusted publishing under the organization (item 3)~~ done 2026-12-17.
+3. **Credentials, environments and release approval: PARTLY DONE 2026-12-17.**
+   - Done (stable channel, NuGet.org):
+     - The owner (nuget.org user `IT.Phillip`) created the trusted publishing policy "Github IT.Network policy". The owner's screenshot shows:
+       - Active; package owner `InvertedTech`;
+       - scope: push new packages and package versions; glob `InvertedTech.*`;
+       - GitHub Actions, repository owner `invertedtech` #75557387, repository `IT.Network` #1493569540, workflow `release.yml`, environment `nuget-org`.
+       - Unlist and stage scopes are not granted.
+     - The agent checked the IDs through the GitHub API: the repo ID is 1493569540 and the owner org ID is 75557387. Both match.
+     - With the owner's go-ahead, the agent created the GitHub environment `nuget-org` through the API:
+       - required reviewer `phillipfisher` (GitHub user 20077695);
+       - deployment branches limited to `main`.
+     - The agent set repository variable `ITNET_NUGET_USER=IT.Phillip`.
+     - The repo is public, so the policy is temporarily active and becomes permanent after the first successful publish. If `IT.Phillip` leaves the organization, the policy stops working.
+   - Open:
+     - Development channel: keep GitHub Packages (environment `github-packages`, not created yet) or publish previews to NuGet.org.
+     - Additional reviewers.
+     - `vars.ITNET_RELEASE_APPROVED=true`: set only when a release is approved; not set.
+     - Nothing has been published; the publish path is unexecuted.
 4. **Mobile scope.** The gate asks for mobile/AOT runtime tests.
    - Options:
      - (a) declare Android/iOS out of scope for 1.0, so the gate item becomes not applicable and desktop/server AOT smoke covers AOT;
