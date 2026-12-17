@@ -9,6 +9,10 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <!-- Owner decision 2026-12-17 (docs/STATUS.md 8.7): package IDs are InvertedTech.*, owned by the NuGet.org
+         organization InvertedTech; namespaces and assemblies stay IT.*. -->
+    <PackageId Condition="$(MSBuildProjectName.StartsWith('IT.'))">InvertedTech.$(MSBuildProjectName.Substring(3))</PackageId>
+    <Authors>InvertedTech</Authors>
     <PackageProjectUrl>https://github.com/InvertedTech/IT.Network</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>p2p;hyperdht;post-quantum;networking</PackageTags>

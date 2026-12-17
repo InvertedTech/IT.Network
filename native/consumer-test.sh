@@ -47,7 +47,7 @@ fi
 
 mkdir -p "$work/consumer"
 cp "$root/tests/consumer/Consumer.csproj" "$root/tests/consumer/Program.cs" "$work/consumer/"
-# IT.* packages may only come from the local feed (no dependency confusion); everything else from nuget.org.
+# InvertedTech.* packages may only come from the local feed (no dependency confusion); everything else from nuget.org.
 cat > "$work/consumer/nuget.config" <<'XML'
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
@@ -57,7 +57,7 @@ cat > "$work/consumer/nuget.config" <<'XML'
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceMapping>
-    <packageSource key="local"><package pattern="IT.*" /></packageSource>
+    <packageSource key="local"><package pattern="InvertedTech.*" /></packageSource>
     <packageSource key="nuget.org"><package pattern="*" /></packageSource>
   </packageSourceMapping>
 </configuration>

@@ -1,8 +1,8 @@
 # Platform support matrix
 
-The target framework is `net10.0` (SDK pinned in `global.json`). Native assets come from the hyperdht-cpp fork (`native/hyperdht-cpp`, LGPL-3.0) and ship in the `IT.HyperDHT.Native` package. Evidence for every row is in `docs/STATUS.md` (Phase 1 CI, Phase 8.1, 8.2 and 8.5).
+The target framework is `net10.0` (SDK pinned in `global.json`). Native assets come from the hyperdht-cpp fork (`native/hyperdht-cpp`, LGPL-3.0) and ship in the `InvertedTech.HyperDHT.Native` package. Evidence for every row is in `docs/STATUS.md` (Phase 1 CI, Phase 8.1, 8.2 and 8.5).
 
-The package names are not approved yet (see `docs/STATUS.md`). This matrix describes development builds, not a supported release.
+This matrix describes development builds, not a supported release.
 
 ## Runtime identifiers
 

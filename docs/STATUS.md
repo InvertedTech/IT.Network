@@ -9,7 +9,7 @@
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
 | 6 Multiplexing | **Gate passed** (2026-12-15, owner decisions; CI run 49656436191): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. Framing (with a session format byte), negotiation, stream, RPC and contact-record v1 frozen; defaults approved | See Phase 6 below |
 | 7 Adaptive connectivity | **Gate passed** (2026-12-15, owner decisions; CI run 49689262441): direct, dedicated-relay and opt-in volunteer paths over the native blind relay; PSK resumption (`psk_dhe_ke`) and recovery of all channels; live migration on direct upgrade; relay service and container; harness. Ticket v1 and recovery v2 frozen; .NET fallback relay deferred; Phase 7 defaults confirmed | See Phase 7 below |
-| 8 Production readiness | **Blocked on owner decisions (8.7)**: 8.1-8.6 implemented and CI-proven (run 49731365612, all 25 jobs). License decided (AGPL-3.0-or-later). Gate not passed: package IDs/ownership, credentials and release approval, mobile scope, VC++ runtime, glibc baseline, Windows signing, pre-1.0 assurance | See Phase 8 below |
+| 8 Production readiness | **Blocked on owner decisions (8.7)**: 8.1-8.6 implemented and CI-proven (run 49731365612, all 25 jobs). License (AGPL-3.0-or-later) and package IDs (`InvertedTech.*`, NuGet.org organization InvertedTech) decided. Gate not passed: credentials and release approval, mobile scope, VC++ runtime, glibc baseline, Windows signing, pre-1.0 assurance | See Phase 8 below |
 
 ## Open gates
 - Phase 2 gate passed; CGNAT, cellular and symmetric NAT evidence remain pending opt-in tests. win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13).
@@ -1671,8 +1671,27 @@ The Phase 8 gate cannot pass until the owner answers these. The questions were p
    - Proposal: Apache-2.0 for maximum reuse, or LGPL-3.0/MPL-2.0 if changes must flow back.
    - Also needed: the copyright holder name.
    - Unblocks: package license metadata (required by `release.yml`).
-2. **Package IDs and ownership.** Keep the ten `IT.*` IDs (short; the `IT.` prefix is generic and may be hard to reserve on NuGet.org) or move to a vendor prefix such as `InvertedTech.Network.*`.
-   - Which NuGet.org account or organisation owns them, and should a prefix reservation be requested?
+2. **Package IDs and ownership: DECIDED 2026-12-17 by the owner (option C).**
+   - Package IDs are `InvertedTech.*`; namespaces, assemblies and project names stay `IT.*`.
+   - The packages are owned by the NuGet.org organization `InvertedTech`, which the owner created on 2026-12-17. https://www.nuget.org/profiles/InvertedTech returned HTTP 200 with 0 packages; the public page does not show whether the account is an organization, so the owner's statement is recorded.
+   - The owner will request the `InvertedTech.` ID prefix reservation (email to account@nuget.org from the organization). The agent cannot send it.
+   - Checked on 2026-12-17 through the NuGet.org registration API: all ten `IT.*` and `InvertedTech.*` IDs were unclaimed.
+   - Applied:
+     - `src/Directory.Build.props` sets `PackageId` `InvertedTech.$(MSBuildProjectName.Substring(3))` for `IT.*` projects, and `Authors` `InvertedTech`.
+     - `native/validate-packages.py` checks the file names and nuspec `<id>`, and rejects any dependency on an `IT.*` ID.
+     - `native/sbom.sh` names our components by package ID and now merges the duplicates the tool emits (project name plus package ID: 25 components and duplicate dependency entries before, 16 components with no duplicate or dangling refs after).
+     - `tests/consumer` references `InvertedTech.Network`, and both `nuget.config` templates map `InvertedTech.*` to the local feed only.
+     - The README tables list package ID and namespace, and `release.yml` messages are updated.
+   - Evidence (Windows, 2026-12-17):
+     - The first pack produced `InvertedTech.IT.*`; the validator rejected it with "missing package" for all ten. Fixed with `Substring(3)`.
+     - `native/pack.sh /tmp/idfeed idtest win-x64` (win-x64 assets from CI run 49731365612): validation passed for 10 packages.
+     - `native/sbom.sh`: 16 components.
+     - `native/consumer-test.ps1 -SourceFeed <feed> -Version 0.0.0-idtest`: exit 0, `consumer ok: 262144 bytes over a Direct PQC session (SecP384r1MLKEM1024)`.
+     - `dotnet build IT.Network.slnx -c Release`: 0 warnings, 0 errors.
+   - Remaining owner actions:
+     - give the organization at least two owners;
+     - request the prefix reservation;
+     - configure trusted publishing under the organization (item 3).
 3. **Credentials, environments and release approval.**
    - Create the `github-packages` and `nuget-org` environments with required reviewers.
    - Configure the NuGet.org trusted publishing policy (InvertedTech/IT.Network, `release.yml`, `nuget-org`) and set `vars.ITNET_NUGET_USER`.

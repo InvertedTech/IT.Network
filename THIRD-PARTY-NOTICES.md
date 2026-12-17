@@ -2,10 +2,10 @@
 
 IT.Network itself is Copyright (c) 2026 InvertedTech and licensed under AGPL-3.0-or-later (`LICENSE`, shipped in every
 package as `LICENSE.txt`). IT.Network packages also contain or depend on the following third-party components. Full license texts are shipped in the
-`IT.HyperDHT.Native` package under `licenses/` (copied at pack time from the pinned sources) and are available at the
+`InvertedTech.HyperDHT.Native` package under `licenses/` (copied at pack time from the pinned sources) and are available at the
 source locations below.
 
-## Bundled in `IT.HyperDHT.Native` (native assets under `runtimes/<rid>/native/`)
+## Bundled in `InvertedTech.HyperDHT.Native` (native assets under `runtimes/<rid>/native/`)
 
 | Component | Version / commit | License | Source | Linkage |
 | --- | --- | --- | --- | --- |
@@ -48,7 +48,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-## Embedded in `IT.Identity`
+## Embedded in `InvertedTech.Identity`
 
 - The BIP-39 English wordlist (MIT), copied unmodified. See `src/IT.Identity/Bip39/NOTICE.md` for the source, the
   SHA-256 hash and the license text.

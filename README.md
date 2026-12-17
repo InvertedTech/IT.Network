@@ -10,22 +10,24 @@ IT.Network is a free, open-source .NET 10 peer-to-peer networking stack. It prov
 
 Production code is .NET only. Node.js is used only as an interoperability test oracle (`tests/interop`).
 
-> **Development status.** Phases 1-7 have passed. Phase 8 (production readiness) is in progress and is blocked on owner decisions: package names and ownership, publishing credentials and release approval, mobile scope, VC++ runtime packaging and Windows code signing. Nothing has been published. See [docs/STATUS.md](docs/STATUS.md).
+> **Development status.** Phases 1-7 have passed. Phase 8 (production readiness) is in progress and is blocked on owner decisions: publishing credentials and release approval, mobile scope, VC++ runtime packaging and Windows code signing. Nothing has been published. See [docs/STATUS.md](docs/STATUS.md).
 
 ## Packages
 
-| Package | Contents |
-| --- | --- |
-| `IT.Network` | Composition, connection orchestration, migration and recovery |
-| `IT.Network.Multiplexing` | Channels, RPC and streaming over authenticated secure sessions |
-| `IT.Network.Swarm` | Automatic peer management over authenticated connections |
-| `IT.Network.Discovery` | Pluggable peer resolution and signed contact records (discovery is not authentication) |
-| `IT.Network.Security` | Mandatory authenticated hybrid post-quantum secure sessions |
-| `IT.Network.Abstractions` | Transport-independent networking contracts |
-| `IT.Identity` | Post-quantum identity, device delegation, recovery and encrypted key files |
-| `IT.Cryptography` | Algorithm suite registry and pluggable cryptographic primitive providers |
-| `IT.HyperDHT` | Managed raw HyperDHT transport, streams and discovery (classical encryption only) |
-| `IT.HyperDHT.Native` | C ABI bindings for hyperdht-cpp, safe lifetime wrappers and native assets |
+| Package | Namespace and assembly | Contents |
+| --- | --- | --- |
+| `InvertedTech.Network` | `IT.Network` | Composition, connection orchestration, migration and recovery |
+| `InvertedTech.Network.Multiplexing` | `IT.Network.Multiplexing` | Channels, RPC and streaming over authenticated secure sessions |
+| `InvertedTech.Network.Swarm` | `IT.Network.Swarm` | Automatic peer management over authenticated connections |
+| `InvertedTech.Network.Discovery` | `IT.Network.Discovery` | Pluggable peer resolution and signed contact records (discovery is not authentication) |
+| `InvertedTech.Network.Security` | `IT.Network.Security` | Mandatory authenticated hybrid post-quantum secure sessions |
+| `InvertedTech.Network.Abstractions` | `IT.Network.Abstractions` | Transport-independent networking contracts |
+| `InvertedTech.Identity` | `IT.Identity` | Post-quantum identity, device delegation, recovery and encrypted key files |
+| `InvertedTech.Cryptography` | `IT.Cryptography` | Algorithm suite registry and pluggable cryptographic primitive providers |
+| `InvertedTech.HyperDHT` | `IT.HyperDHT` | Managed raw HyperDHT transport, streams and discovery (classical encryption only) |
+| `InvertedTech.HyperDHT.Native` | `IT.HyperDHT.Native` | C ABI bindings for hyperdht-cpp, safe lifetime wrappers and native assets |
+
+Package IDs are `InvertedTech.*` (owned by the [InvertedTech](https://www.nuget.org/profiles/InvertedTech) NuGet.org organization); namespaces and assemblies are `IT.*`. Install the top-level package with `dotnet add package InvertedTech.Network` once a release is published. Packages under any other prefix that claim to be IT.Network are not ours.
 
 Supported runtime identifiers, CI levels and minimum OS requirements are in [docs/platforms.md](docs/platforms.md).
 
@@ -92,7 +94,7 @@ Without native assets the native-dependent tests are skipped. To build the nativ
 ## Applications
 
 | App | Purpose |
-| --- | --- |
+| --- | --- | --- |
 | [apps/IT.HyperDHT.Bootstrap](apps/IT.HyperDHT.Bootstrap/README.md) | Bootstrap node for private HyperDHT networks |
 | [apps/IT.Network.Relay](apps/IT.Network.Relay/README.md) | Blind relay for peers that cannot connect directly |
 | [apps/IT.Network.NatProbe](apps/IT.Network.NatProbe/README.md) | NAT traversal measurement tool |
@@ -102,7 +104,7 @@ Without native assets the native-dependent tests are skipped. To build the nativ
 ## Documentation
 
 | Document | Contents |
-| --- | --- |
+| --- | --- | --- |
 | [docs/01-architecture.md](docs/01-architecture.md) to [docs/06-release.md](docs/06-release.md) | Requirements: architecture, transport, security, networking, harness, release |
 | [docs/phases](docs/phases) | Phase instructions and acceptance gates |
 | [docs/STATUS.md](docs/STATUS.md) | Status, test evidence, decisions and open owner questions |

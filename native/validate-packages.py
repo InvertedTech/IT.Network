@@ -5,7 +5,7 @@ Usage: native/validate-packages.py <feed> <version> [--require-rid RID ...] [--c
 
 Checks every library package and its symbol package. Each package must contain the readme, the notices, LICENSE.txt, the
 assembly and its XML documentation, and a nuspec with the AGPL-3.0-or-later license expression, the copyright line and
-IT.* dependencies at the same version. When --commit is given, the
+InvertedTech.* dependencies at the same version (package IDs are InvertedTech.*, assemblies IT.*). When --commit is given, the
 nuspec repository commit must match it. The native package must also carry the full license texts and every required
 RID's native assets, and no native assets for RIDs that were not required. Exits non-zero on the first set of failures.
 """
@@ -16,6 +16,8 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
+# Project and assembly names; the package IDs are PACKAGE_PREFIX + the name without "IT." (owner decision, 8.7).
+PACKAGE_PREFIX = "InvertedTech."
 PACKAGES = [
     "IT.HyperDHT.Native", "IT.HyperDHT", "IT.Cryptography", "IT.Identity", "IT.Network.Abstractions",
     "IT.Network.Security", "IT.Network.Discovery", "IT.Network.Swarm", "IT.Network.Multiplexing", "IT.Network",
@@ -47,8 +49,9 @@ def main():
     errors = []
 
     for package in PACKAGES:
-        path = args.feed / f"{package}.{args.version}.nupkg"
-        symbols = args.feed / f"{package}.{args.version}.snupkg"
+        package_id = PACKAGE_PREFIX + package[3:]
+        path = args.feed / f"{package_id}.{args.version}.nupkg"
+        symbols = args.feed / f"{package_id}.{args.version}.snupkg"
         if not path.is_file():
             errors.append(f"missing package {path.name}")
             continue
@@ -67,6 +70,8 @@ def main():
             root = ET.fromstring(archive.read(nuspec_name))
             ns = {"n": root.tag[1:].split("}")[0]} if root.tag.startswith("{") else {"n": ""}
             metadata = root.find("n:metadata", ns)
+            if metadata.findtext("n:id", namespaces=ns) != package_id:
+                errors.append(f"{path.name}: nuspec id is not {package_id}")
             if metadata.findtext("n:version", namespaces=ns) != args.version:
                 errors.append(f"{path.name}: nuspec version mismatch")
             if not metadata.findtext("n:readme", namespaces=ns):
@@ -83,6 +88,8 @@ def main():
                 errors.append(f"{path.name}: nuspec repository commit {repository.get('commit')} != {args.commit}")
             for dependency in root.iter():
                 if dependency.tag.endswith("dependency") and dependency.get("id", "").startswith("IT."):
+                    errors.append(f"{path.name}: dependency {dependency.get('id')} uses a project name, not a package ID")
+                elif dependency.tag.endswith("dependency") and dependency.get("id", "").startswith(PACKAGE_PREFIX):
                     if dependency.get("version") != args.version:
                         errors.append(f"{path.name}: dependency {dependency.get('id')} {dependency.get('version')}")
             if package == "IT.HyperDHT.Native":

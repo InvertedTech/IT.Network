@@ -13,7 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="IT.Network" Version="$(ItNetPackageVersion)" />
+    <PackageReference Include="InvertedTech.Network" Version="$(ItNetPackageVersion)" />
   </ItemGroup>
 
 </Project>

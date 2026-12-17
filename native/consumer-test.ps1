@@ -54,7 +54,7 @@ try {
     }
 
     Copy-Item (Join-Path $root 'tests\consumer\Consumer.csproj'), (Join-Path $root 'tests\consumer\Program.cs') $consumer
-    # IT.* packages may only come from the local feed (no dependency confusion); everything else from nuget.org.
+    # InvertedTech.* packages may only come from the local feed (no dependency confusion); everything else from nuget.org.
     @"
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
@@ -64,7 +64,7 @@ try {
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceMapping>
-    <packageSource key="local"><package pattern="IT.*" /></packageSource>
+    <packageSource key="local"><package pattern="InvertedTech.*" /></packageSource>
     <packageSource key="nuget.org"><package pattern="*" /></packageSource>
   </packageSourceMapping>
 </configuration>
