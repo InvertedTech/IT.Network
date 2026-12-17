@@ -9,7 +9,7 @@
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
 | 6 Multiplexing | **Gate passed** (2026-12-15, owner decisions; CI run 49656436191): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. Framing (with a session format byte), negotiation, stream, RPC and contact-record v1 frozen; defaults approved | See Phase 6 below |
 | 7 Adaptive connectivity | **Gate passed** (2026-12-15, owner decisions; CI run 49689262441): direct, dedicated-relay and opt-in volunteer paths over the native blind relay; PSK resumption (`psk_dhe_ke`) and recovery of all channels; live migration on direct upgrade; relay service and container; harness. Ticket v1 and recovery v2 frozen; .NET fallback relay deferred; Phase 7 defaults confirmed | See Phase 7 below |
-| 8 Production readiness | **Blocked on owner decisions (8.7)**: 8.1-8.6 implemented and CI-proven (run 49731365612, all 25 jobs). License (AGPL-3.0-or-later) and package IDs (`InvertedTech.*`, NuGet.org organization InvertedTech) decided. Mobile out of scope for 1.0 (owner). VC++ runtime is a documented prerequisite (owner). glibc 2.38 baseline accepted (owner). Versioning: one shared version (owner). Pre-1.0 assurance: fuzzing, sanitizers and Windows CFG required, signing and external review not (owner). Gate not passed: assurance work (8.8), release approval and first release | See Phase 8 below |
+| 8 Production readiness | **Waiting on release approval**: 8.1-8.6 implemented and CI-proven (run 49731365612, all 25 jobs). 8.8 assurance (sanitizers, fuzzing, Windows CFG) CI-proven (run 50184826698, all 28 jobs). License (AGPL-3.0-or-later) and package IDs (`InvertedTech.*`, NuGet.org organization InvertedTech) decided. Mobile out of scope for 1.0 (owner). VC++ runtime is a documented prerequisite (owner). glibc 2.38 baseline accepted (owner). Versioning: one shared version (owner). Pre-1.0 assurance: fuzzing, sanitizers and Windows CFG required, signing and external review not (owner). All 8.7 decisions made. Gate not passed: release approval (`ITNET_RELEASE_APPROVED`, owner) and the first development release | See Phase 8 below |
 
 ## Open gates
 - Phase 2 gate passed; CGNAT, cellular and symmetric NAT evidence remain pending opt-in tests. win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13).
@@ -1846,8 +1846,7 @@ Implemented by the agent on 2026-12-17. CI proof is pending (see the end of this
   - The package job's `native-scan.txt`: `16 files scanned, 0 with policy failures`. Control Flow Guard reported ok for `hyperdht.dll` (win-x64 1015 and win-arm64 1012 CF function table entries) and `uv.dll` (359 entries each).
   - All managed, native and AOT jobs.
 - `fuzz-managed` failed on the second finding above; it is fixed.
-- Still to record: a fully green run.
+- **Run 50184826698 (commit a2e4f4b): all 28 jobs passed**, including `native-sanitizers`, `fuzz-native`, `fuzz-managed` (9 targets × 60 s each, no findings), both Windows `/guard:cf` builds, the package scan and all 8 consumer tests. 8.8 is CI-proven.
 
 ### Remaining Phase 8 work
-- 8.8 CI proof (above).
 - `vars.ITNET_RELEASE_APPROVED` (owner), then run `release.yml` for a development release and record the evidence. No release has been run.
