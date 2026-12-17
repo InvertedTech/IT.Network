@@ -32,6 +32,8 @@ package IDs are `InvertedTech.*` and namespaces are `IT.*`. This is a **developm
 [platform support matrix](https://github.com/InvertedTech/IT.Network/blob/main/docs/platforms.md) lists the verification
 level of each RID. Android and iOS are not supported in 1.0.
 
+On Windows, install the Microsoft Visual C++ 2015-2022 Redistributable (x64 or arm64); it is not bundled.
+
 ## Licenses
 
 IT.Network's own code is licensed under the GNU Affero General Public License, version 3 or later. Software that

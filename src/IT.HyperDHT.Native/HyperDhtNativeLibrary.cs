@@ -69,7 +69,7 @@ public static class HyperDhtNativeLibrary
                 return new HyperDhtNativeLoadResult(
                     false,
                     runtimeIdentifier,
-                    $"Native library '{LibUvFileName}' was not found for runtime '{runtimeIdentifier}'. Supported runtimes are win-x64, win-arm64, linux-x64, linux-arm64, linux-musl-x64, linux-musl-arm64, osx-x64 and osx-arm64; a package contains only the runtimes its build verified (native/README.md).");
+                    $"Native library '{LibUvFileName}' was not found for runtime '{runtimeIdentifier}'. Supported runtimes are win-x64, win-arm64, linux-x64, linux-arm64, linux-musl-x64, linux-musl-arm64, osx-x64 and osx-arm64; a package contains only the runtimes its build verified (native/README.md).{WindowsRuntimeHint()}");
             }
 
             if (NativeLibrary.TryLoad(LibraryName, assembly, searchPath, out _))
@@ -80,14 +80,49 @@ public static class HyperDhtNativeLibrary
             return new HyperDhtNativeLoadResult(
                 false,
                 runtimeIdentifier,
-                $"Native library '{LibraryName}' was not found for runtime '{runtimeIdentifier}'. Supported runtimes are win-x64, win-arm64, linux-x64, linux-arm64, linux-musl-x64, linux-musl-arm64, osx-x64 and osx-arm64; a package contains only the runtimes its build verified (native/README.md).");
+                $"Native library '{LibraryName}' was not found for runtime '{runtimeIdentifier}'. Supported runtimes are win-x64, win-arm64, linux-x64, linux-arm64, linux-musl-x64, linux-musl-arm64, osx-x64 and osx-arm64; a package contains only the runtimes its build verified (native/README.md).{WindowsRuntimeHint()}");
         }
         catch (BadImageFormatException ex)
         {
             return new HyperDhtNativeLoadResult(false, runtimeIdentifier, $"Native library '{LibraryName}' is not valid for runtime '{runtimeIdentifier}': {ex.Message}");
         }
     }
-}
+
+    // Windows reports a missing dependency of a DLL as the DLL itself not loading, so name the VC++ runtime
+    // prerequisite (owner decision, docs/platforms.md) when it is the cause.
+    private static string WindowsRuntimeHint()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return string.Empty;
+        }
+
+        return MissingVcRuntimeHint(RuntimeInformation.ProcessArchitecture, static name =>
+        {
+            if (!NativeLibrary.TryLoad(name, out var handle))
+            {
+                return false;
+            }
+
+            NativeLibrary.Free(handle);
+            return true;
+        });
+    }
+
+    internal static string MissingVcRuntimeHint(Architecture architecture, Func<string, bool> canLoad)
+    {
+        string[] required = architecture == Architecture.X64
+            ? ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"]
+            : ["vcruntime140.dll", "msvcp140.dll"];
+        var missing = required.Where(name => !canLoad(name)).ToArray();
+        if (missing.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var redist = architecture == Architecture.Arm64 ? "arm64" : "x64";
+        return $" The Microsoft Visual C++ 2015-2022 Redistributable ({redist}) is required and {string.Join(", ", missing)} could not be loaded; install it from https://aka.ms/vs/17/release/vc_redist.{redist}.exe.";
+    }}
 
 /// <summary>Outcome of attempting to load the hyperdht native library.</summary>
 /// <param name="IsLoaded"><see langword="true"/> when the native library was loaded.</param>

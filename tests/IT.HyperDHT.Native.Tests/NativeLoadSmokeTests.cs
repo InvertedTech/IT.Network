@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace IT.HyperDHT.Native.Tests;
 
 public sealed class NativeLoadSmokeTests
@@ -33,5 +35,19 @@ public sealed class NativeLoadSmokeTests
         var ex = Assert.Throws<HyperDhtNativeUnavailableException>(HyperDhtNativeLibrary.EnsureLoaded);
         Assert.Equal(result.FailureReason, ex.Message);
         Assert.Contains(result.RuntimeIdentifier, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Missing_windows_vc_runtime_is_named_with_the_matching_redistributable()
+    {
+        var hint = HyperDhtNativeLibrary.MissingVcRuntimeHint(Architecture.X64, name => name != "vcruntime140_1.dll");
+        Assert.Contains("vcruntime140_1.dll could not be loaded", hint, StringComparison.Ordinal);
+        Assert.Contains("vc_redist.x64.exe", hint, StringComparison.Ordinal);
+
+        var arm = HyperDhtNativeLibrary.MissingVcRuntimeHint(Architecture.Arm64, name => name == "vcruntime140_1.dll");
+        Assert.Contains("vcruntime140.dll, msvcp140.dll could not be loaded", arm, StringComparison.Ordinal);
+        Assert.Contains("vc_redist.arm64.exe", arm, StringComparison.Ordinal);
+
+        Assert.Empty(HyperDhtNativeLibrary.MissingVcRuntimeHint(Architecture.X64, _ => true));
     }
 }

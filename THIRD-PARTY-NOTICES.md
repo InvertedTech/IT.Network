@@ -64,7 +64,7 @@ limitations under the License.
 ## Platform runtime requirements (not redistributed)
 
 - **Windows**: `hyperdht.dll` and `uv.dll` link the Microsoft Visual C++ runtime dynamically (`VCRUNTIME140`,
-  `VCRUNTIME140_1`, `MSVCP140`). The Visual C++ Redistributable must be installed until the open VC++ runtime decision
-  in docs/STATUS.md is resolved.
+  `VCRUNTIME140_1`, `MSVCP140`). The Visual C++ 2015-2022 Redistributable is a prerequisite and is not
+  bundled (owner decision, 2026-12-17).
 - **Linux**: `libhyperdht.so` requires `libstdc++` and `libgcc_s`. These are present in the official .NET runtime images,
   including the Alpine images.

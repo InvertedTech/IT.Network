@@ -31,7 +31,7 @@ These values were measured from the CI-built binaries (symbol versions, PE impor
 |---|---|---|
 | glibc Linux (x64, arm64) | glibc 2.38, libstdc++ with GLIBCXX_3.4.31 and CXXABI_1.3.9, libgcc_s | Built on Ubuntu 24.04, so for example Ubuntu 24.04+ and Debian 13+ work. Ubuntu 22.04, Debian 12 and RHEL 9 are **not** supported by these binaries. |
 | musl Linux (x64, arm64) | libstdc++ and libgcc from the Alpine release used by the pinned SDK container | Tested only in that container. |
-| Windows (x64, arm64) | Microsoft Visual C++ 2015-2022 runtime (`VCRUNTIME140.dll`, `MSVCP140.dll`, plus `VCRUNTIME140_1.dll` on x64) and the Universal CRT | The runtime is not bundled; whether to bundle it or require it is an open owner decision. |
+| Windows (x64, arm64) | Microsoft Visual C++ 2015-2022 runtime (`VCRUNTIME140.dll`, `MSVCP140.dll`, plus `VCRUNTIME140_1.dll` on x64) and the Universal CRT | A prerequisite, not bundled (owner decision, 2026-12-17). Install the Visual C++ 2015-2022 Redistributable ([x64](https://aka.ms/vs/17/release/vc_redist.x64.exe), [arm64](https://aka.ms/vs/17/release/vc_redist.arm64.exe)); Windows Update services it. Windows containers (nanoserver, Server Core) usually lack it. If it is missing, the load failure (`HyperDhtNativeUnavailableException`, `HyperDhtNativeLibrary.TryLoad`) names the missing DLLs and the download. |
 | macOS (arm64, x64) | macOS 13.0 (`MACOSX_DEPLOYMENT_TARGET` in `native/build-macos.sh`) | The libraries only have ad hoc signatures. |
 
 libsodium is statically linked. `libuv` and `libhyperdht` are shared libraries, so the LGPL component can be replaced (see `THIRD-PARTY-NOTICES.md`).

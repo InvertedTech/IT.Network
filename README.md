@@ -10,7 +10,7 @@ IT.Network is a free, open-source .NET 10 peer-to-peer networking stack. It prov
 
 Production code is .NET only. Node.js is used only as an interoperability test oracle (`tests/interop`).
 
-> **Development status.** Phases 1-7 have passed. Phase 8 (production readiness) is in progress and is blocked on owner decisions: release approval, VC++ runtime packaging and Windows code signing. Nothing has been published. See [docs/STATUS.md](docs/STATUS.md).
+> **Development status.** Phases 1-7 have passed. Phase 8 (production readiness) is in progress and is blocked on owner decisions: release approval, glibc baseline, versioning and pre-1.0 assurance (including Windows code signing). Nothing has been published. See [docs/STATUS.md](docs/STATUS.md).
 
 ## Packages
 

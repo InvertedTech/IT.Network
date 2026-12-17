@@ -9,7 +9,7 @@
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
 | 6 Multiplexing | **Gate passed** (2026-12-15, owner decisions; CI run 49656436191): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. Framing (with a session format byte), negotiation, stream, RPC and contact-record v1 frozen; defaults approved | See Phase 6 below |
 | 7 Adaptive connectivity | **Gate passed** (2026-12-15, owner decisions; CI run 49689262441): direct, dedicated-relay and opt-in volunteer paths over the native blind relay; PSK resumption (`psk_dhe_ke`) and recovery of all channels; live migration on direct upgrade; relay service and container; harness. Ticket v1 and recovery v2 frozen; .NET fallback relay deferred; Phase 7 defaults confirmed | See Phase 7 below |
-| 8 Production readiness | **Blocked on owner decisions (8.7)**: 8.1-8.6 implemented and CI-proven (run 49731365612, all 25 jobs). License (AGPL-3.0-or-later) and package IDs (`InvertedTech.*`, NuGet.org organization InvertedTech) decided. Mobile out of scope for 1.0 (owner). Gate not passed: release approval and first release, VC++ runtime, glibc baseline, Windows signing, pre-1.0 assurance | See Phase 8 below |
+| 8 Production readiness | **Blocked on owner decisions (8.7)**: 8.1-8.6 implemented and CI-proven (run 49731365612, all 25 jobs). License (AGPL-3.0-or-later) and package IDs (`InvertedTech.*`, NuGet.org organization InvertedTech) decided. Mobile out of scope for 1.0 (owner). VC++ runtime is a documented prerequisite (owner). Gate not passed: release approval and first release, glibc baseline, Windows signing, pre-1.0 assurance | See Phase 8 below |
 
 ## Open gates
 - Phase 2 gate passed; CGNAT, cellular and symmetric NAT evidence remain pending opt-in tests. win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13).
@@ -1719,12 +1719,21 @@ The Phase 8 gate cannot pass until the owner answers these. The questions were p
      - (a) declare Android/iOS out of scope for 1.0, so the gate item becomes not applicable and desktop/server AOT smoke covers AOT;
      - (b) add Android (arm64/x64 `.so`, emulator tests);
      - (c) also add iOS, which needs static linking of an LGPL library. The current notice does not cover that, and it needs legal review.
-5. **VC++ runtime on Windows.** The DLLs import `VCRUNTIME140`/`MSVCP140` (and `VCRUNTIME140_1` on x64).
-   - Options:
+5. **VC++ runtime on Windows: DECIDED 2026-12-17 by the owner (option a).**
+   - The DLLs import `VCRUNTIME140`/`MSVCP140` (and `VCRUNTIME140_1` on x64).
+   - The VC++ 2015-2022 Redistributable is a documented prerequisite and is not bundled.
+   - Applied:
+     - On Windows, a failed load now checks whether the runtime DLLs load. If they don't, the failure reason (`HyperDhtNativeLoadResult.FailureReason`, `HyperDhtNativeUnavailableException`) names the missing DLLs and the architecture's `aka.ms/vs/17/release/vc_redist.<x64|arm64>.exe` link. Both links returned HTTP 200 on 2026-12-17.
+     - `docs/platforms.md`, `src/PACKAGE-README.md` and `THIRD-PARTY-NOTICES.md` state the prerequisite.
+   - Evidence:
+     - new test `NativeLoadSmokeTests.Missing_windows_vc_runtime_is_named_with_the_matching_redistributable` (fake loader, x64 and arm64);
+     - `dotnet test --project tests/IT.HyperDHT.Native.Tests -c Release --filter-class *NativeLoadSmokeTests` on win-x64: 2 passed, 1 skipped (no local native asset; CI runs it with `ITNET_REQUIRE_NATIVE=1`);
+     - `dotnet build IT.Network.slnx -c Release`: 0 errors.
+     - A machine actually lacking the runtime has not been tested.
+   - Options that were offered:
      - (a) document the VC++ 2015-2022 redistributable as a prerequisite (current state);
      - (b) bundle the app-local runtime DLLs, which is allowed by Microsoft's redistribution terms but needs a notice;
      - (c) link the CRT statically (`/MT`), which changes the build and needs re-verification.
-   - Proposal: (a) for 1.0.
 6. **glibc baseline.** The Linux glibc assets need glibc 2.38 (built on ubuntu-24.04), which excludes Ubuntu 22.04, Debian 12 and RHEL 9.
    - Options: (a) accept and document (current state); (b) build in an older pinned container (for example a glibc 2.28 manylinux-style image) to support older distributions, which is a build-environment change.
 7. **Versioning.** One version for all ten packages per release (current `release.yml` proposal), or per-package SemVer as docs/06-release.md describes.
