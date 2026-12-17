@@ -1700,7 +1700,7 @@ The Phase 8 gate cannot pass until the owner answers these. The questions were p
        - GitHub Actions, repository owner `invertedtech` #75557387, repository `IT.Network` #1493569540, workflow `release.yml`, environment `nuget-org`.
        - Unlist and stage scopes are not granted.
      - The agent checked the IDs through the GitHub API: the repo ID is 1493569540 and the owner org ID is 75557387. Both match.
-     - With the owner's go-ahead, the agent created the GitHub environment `nuget-org` through the API:
+     - Following the setup steps the owner was carrying out, the agent created the GitHub environment `nuget-org` through the API:
        - required reviewer `phillipfisher` (GitHub user 20077695);
        - deployment branches limited to `main`.
      - The agent set repository variable `ITNET_NUGET_USER=IT.Phillip`.
