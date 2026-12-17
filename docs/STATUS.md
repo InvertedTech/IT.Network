@@ -1690,7 +1690,7 @@ The Phase 8 gate cannot pass until the owner answers these. The questions were p
      - `dotnet build IT.Network.slnx -c Release`: 0 warnings, 0 errors.
    - Remaining owner actions:
      - give the organization at least two owners;
-     - request the prefix reservation;
+     - request the prefix reservation: deferred by the owner on 2026-12-17 until packages have been pushed to NuGet.org;
      - ~~configure trusted publishing under the organization (item 3)~~ done 2026-12-17.
 3. **Credentials, environments and release approval: PARTLY DONE 2026-12-17.**
    - Done (stable channel, NuGet.org):
