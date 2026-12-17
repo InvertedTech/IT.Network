@@ -100,31 +100,31 @@
         "resolved": "10.0.16",
         "contentHash": "AsbSnJ2d+0jNwsFl5ifd1L69l0NHk7vyT7cE1nANIblfny2+RRftIoCGEQ7ZmPchgVWKgNbzPa1nPGXO5/AYGA=="
       },
-      "it.cryptography": {
+      "InvertedTech.Cryptography": {
         "type": "Project",
         "dependencies": {
           "BouncyCastle.Cryptography": "[2.7.0, )"
         }
       },
-      "it.hyperdht": {
+      "InvertedTech.HyperDHT": {
         "type": "Project",
         "dependencies": {
-          "IT.HyperDHT.Native": "[0.0.0-dev, )",
-          "IT.Network.Abstractions": "[0.0.0-dev, )",
+          "InvertedTech.HyperDHT.Native": "[0.0.0-dev, )",
+          "InvertedTech.Network.Abstractions": "[0.0.0-dev, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )"
         }
       },
-      "it.hyperdht.native": {
+      "InvertedTech.HyperDHT.Native": {
         "type": "Project"
       },
-      "it.identity": {
+      "InvertedTech.Identity": {
         "type": "Project",
         "dependencies": {
-          "IT.Cryptography": "[0.0.0-dev, )"
+          "InvertedTech.Cryptography": "[0.0.0-dev, )"
         }
       },
-      "it.network.abstractions": {
+      "InvertedTech.Network.Abstractions": {
         "type": "Project"
       },
       "BouncyCastle.Cryptography": {

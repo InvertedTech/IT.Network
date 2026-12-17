@@ -129,16 +129,16 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
-      "it.cryptography": {
+      "InvertedTech.Cryptography": {
         "type": "Project",
         "dependencies": {
           "BouncyCastle.Cryptography": "[2.7.0, )"
         }
       },
-      "it.identity": {
+      "InvertedTech.Identity": {
         "type": "Project",
         "dependencies": {
-          "IT.Cryptography": "[0.0.0-dev, )"
+          "InvertedTech.Cryptography": "[0.0.0-dev, )"
         }
       },
       "BouncyCastle.Cryptography": {
