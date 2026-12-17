@@ -44,7 +44,7 @@ libsodium is statically linked. `libuv` and `libhyperdht` are shared libraries, 
 
 | Platform | Status |
 |---|---|
-| Android, iOS, Mac Catalyst | Not built or tested. Mobile scope is an open owner decision (Phase 8 gate). iOS would need static linking, which the LGPL notice does not cover. |
+| Android, iOS, Mac Catalyst | Out of scope for 1.0 (owner decision, 2026-12-17). Not built or tested. iOS would need static linking, which the LGPL notice does not cover. |
 | 32-bit (`win-x86`, `linux-arm`, `linux-x86`) | Not built. |
 | Browser / WASM | Not possible: HyperDHT needs UDP sockets. |
 | FreeBSD and other Unix | Not built. |

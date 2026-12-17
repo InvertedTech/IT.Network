@@ -9,7 +9,7 @@
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
 | 6 Multiplexing | **Gate passed** (2026-12-15, owner decisions; CI run 49656436191): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. Framing (with a session format byte), negotiation, stream, RPC and contact-record v1 frozen; defaults approved | See Phase 6 below |
 | 7 Adaptive connectivity | **Gate passed** (2026-12-15, owner decisions; CI run 49689262441): direct, dedicated-relay and opt-in volunteer paths over the native blind relay; PSK resumption (`psk_dhe_ke`) and recovery of all channels; live migration on direct upgrade; relay service and container; harness. Ticket v1 and recovery v2 frozen; .NET fallback relay deferred; Phase 7 defaults confirmed | See Phase 7 below |
-| 8 Production readiness | **Blocked on owner decisions (8.7)**: 8.1-8.6 implemented and CI-proven (run 49731365612, all 25 jobs). License (AGPL-3.0-or-later) and package IDs (`InvertedTech.*`, NuGet.org organization InvertedTech) decided. Gate not passed: credentials and release approval, mobile scope, VC++ runtime, glibc baseline, Windows signing, pre-1.0 assurance | See Phase 8 below |
+| 8 Production readiness | **Blocked on owner decisions (8.7)**: 8.1-8.6 implemented and CI-proven (run 49731365612, all 25 jobs). License (AGPL-3.0-or-later) and package IDs (`InvertedTech.*`, NuGet.org organization InvertedTech) decided. Mobile out of scope for 1.0 (owner). Gate not passed: release approval and first release, VC++ runtime, glibc baseline, Windows signing, pre-1.0 assurance | See Phase 8 below |
 
 ## Open gates
 - Phase 2 gate passed; CGNAT, cellular and symmetric NAT evidence remain pending opt-in tests. win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13).
@@ -1711,12 +1711,14 @@ The Phase 8 gate cannot pass until the owner answers these. The questions were p
      - Additional reviewers.
      - `vars.ITNET_RELEASE_APPROVED=true`: set only when a release is approved; not set.
      - Nothing has been published; the publish path is unexecuted.
-4. **Mobile scope.** The gate asks for mobile/AOT runtime tests.
-   - Options:
+4. **Mobile scope: DECIDED 2026-12-17 by the owner (option a).**
+   - Android, iOS and Mac Catalyst are out of scope for 1.0.
+   - The gate's mobile runtime test item is waived by the owner; AOT is covered by the desktop and server AOT smoke tests on every RID.
+   - Revisit after 1.0. iOS would first need a licensing decision on static linking of the LGPL library.
+   - Options that were offered:
      - (a) declare Android/iOS out of scope for 1.0, so the gate item becomes not applicable and desktop/server AOT smoke covers AOT;
      - (b) add Android (arm64/x64 `.so`, emulator tests);
      - (c) also add iOS, which needs static linking of an LGPL library. The current notice does not cover that, and it needs legal review.
-   - Proposal: (a).
 5. **VC++ runtime on Windows.** The DLLs import `VCRUNTIME140`/`MSVCP140` (and `VCRUNTIME140_1` on x64).
    - Options:
      - (a) document the VC++ 2015-2022 redistributable as a prerequisite (current state);

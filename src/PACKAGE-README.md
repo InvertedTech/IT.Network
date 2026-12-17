@@ -30,7 +30,7 @@ package IDs are `InvertedTech.*` and namespaces are `IT.*`. This is a **developm
 `InvertedTech.HyperDHT.Native` ships native assets for `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `linux-musl-x64`,
 `linux-musl-arm64`, `osx-x64` and `osx-arm64`, but only for the RIDs that each build verified. The
 [platform support matrix](https://github.com/InvertedTech/IT.Network/blob/main/docs/platforms.md) lists the verification
-level of each RID. Android and iOS are not supported.
+level of each RID. Android and iOS are not supported in 1.0.
 
 ## Licenses
 
