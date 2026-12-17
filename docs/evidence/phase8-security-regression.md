@@ -78,19 +78,20 @@ A row marked **gap** has no automated test, or only partial coverage. It is list
 | Malformed DHT data | Truncation and count checks without unbounded allocation | `ManagedTests.Truncated_peer_record_is_rejected`, `.Truncated_relay_address_is_rejected`, `.Excessive_counts_are_rejected_without_allocating` |
 | Bootstrap poisoning or leaving the isolated network | Public network rejects private bootstrap nodes; isolation test proves loopback-only traffic | `ManagedTests.Public_network_rejects_private_bootstrap_nodes`, `.Non_ipv4_or_portless_bootstrap_nodes_are_rejected`; CI step `native/isolation-test.sh` (strace) |
 | Malformed multiplexer input and memory exhaustion | Canonical compact encoding, frame limits, channel limits, credit flow control | `ProtomuxInteropTests.Compact_encoding_rejects_non_canonical_out_of_range_and_truncated_integers`, `.Compact_encoding_rejects_invalid_utf8_and_oversized_strings`; `MultiplexerTests.Message_size_is_bounded_by_the_frame_limit`, `.Oversized_frames_and_truncated_sessions_fail_the_multiplexer`, `.Remote_channel_limit_rejects_further_opens`, `.An_overflowing_plain_channel_is_closed_and_the_session_keeps_flowing`, `.An_unsupported_session_format_version_fails_the_multiplexer`; `MuxStreamTests.A_peer_exceeding_its_credit_aborts_the_stream`, `.Malformed_stream_handshakes_are_rejected_and_windows_are_bounded`, `.Close_without_end_is_reported_as_truncation_not_end_of_stream`; `RpcAndNegotiationTests.Protocol_violations_close_the_rpc_channel`, `.Handlers_beyond_the_limit_get_busy_and_cancellation_reaches_the_handler`, `.Incompatible_and_malformed_peers_are_rejected_and_the_listener_continues` |
-| Native ABI mismatch or use-after-free across the interop boundary | Generated layouts checked against the native probe; disposal and loop-thread contracts | `AbiLayoutTests.Generated_struct_layouts_match_native_abi_probe`; `HyperDhtInstanceTests` (all 5); `UvLoopThreadTests` (all 6); `NativeLoadSmokeTests.EnsureLoaded_reports_failure_instead_of_simulating_success`; `NativeLifecycleSmokeTests.Shipped_libuv_is_the_pinned_version`. The fork's relay tests (`test_relay_node`, `test_blind_relay`) ran clean under ASan, LSan and UBSan in Phase 7 (STATUS). The whole native suite is not run under sanitizers in CI (**gap**) |
+| Native ABI mismatch or use-after-free across the interop boundary | Generated layouts checked against the native probe; disposal and loop-thread contracts | `AbiLayoutTests.Generated_struct_layouts_match_native_abi_probe`; `HyperDhtInstanceTests` (all 5); `UvLoopThreadTests` (all 6); `NativeLoadSmokeTests.EnsureLoaded_reports_failure_instead_of_simulating_success`; `NativeLifecycleSmokeTests.Shipped_libuv_is_the_pinned_version`. The fork's relay tests (`test_relay_node`, `test_blind_relay`) ran clean under ASan, LSan and UBSan in Phase 7 (STATUS). The whole fork unit suite runs under ASan, LSan and UBSan in CI (job `native-sanitizers`, 8.8); this found and fixed two reference cycles that leaked abandoned queries and punches (STATUS 8.8) |
 
 ### Gaps and residual risks (owner review)
 
 | Item | Status |
 |---|---|
-| Coverage-guided fuzzing of parsers (DHT records, compact encoding, TLS records, contact records, key files) | **gap**: only hand-written malformed-input tests. Recommended before 1.0 |
+| Coverage-guided fuzzing of parsers (DHT records, compact encoding, TLS records, contact records, key files) | Required before 1.0 (owner, STATUS 8.7). Implemented in 8.8: `native/fuzz-native.sh` (the fork's 9 libFuzzer targets under ASan and UBSan) and `tests/fuzz/fuzz-managed.sh` (9 SharpFuzz targets: multiplexer, negotiation, stream handshake, identity records, peer IDs and recovery phrases, key files, DHT values, TLS server and client handshakes). CI jobs `fuzz-native` and `fuzz-managed` run each target for 60 s on every push. Found and fixed: a multiplexer shutdown race (ArgumentOutOfRangeException). See STATUS 8.8 |
 | Independent security review of the BouncyCastle TLS 1.3 integration and the hyperdht-cpp fork | **gap**: in-repo review only (`docs/evidence/phase4-bc-tls-review.md`, `phase1-upstream-audit.md`) |
 | Responder identity visible to any active initiator; relays and DHT see addresses, timing and volume | Accepted, documented behaviour (`docs/03-security.md`, STATUS Phase 4 and 7); no concealment features by requirement |
 | Revocation does not propagate to offline peers immediately | Accepted limitation by requirement |
 | Managed memory cannot be reliably erased | Best effort by requirement; not promised |
 | Mobile (Android, iOS) runtime security tests | **gap**: no mobile runtime tests; scope is an owner decision (STATUS 8.7) |
-| Windows Control Flow Guard and Authenticode signing of native DLLs and packages | Not enabled; see section 3 |
+| Windows Control Flow Guard | Required before 1.0 (owner, STATUS 8.7). Implemented in 8.8: `/guard:cf` for the fork, libudx and the vcpkg libsodium; `native/scan-native.py` fails a PE image without CFG. See section 3 and STATUS 8.8 |
+| Authenticode and NuGet author signing | Not required for 1.0 (owner, STATUS 8.7); needs an owner-provided certificate. NuGet.org adds its repository signature |
 
 ## 2. Dependency scans
 
@@ -115,7 +116,7 @@ The CI package job runs the vulnerable-package scan on every push and in every r
 `native/scan-native.py DIR...` (Python standard library only) checks every shipped `libhyperdht`, `hyperdht`, `libuv` and `uv` binary. The CI package job runs it over all collected RIDs and publishes `native-scan.txt`. Policy failures exit 1:
 
 - **ELF:** no writable+executable segment, non-executable stack, RELRO and BIND_NOW (full RELRO), no TEXTREL, RPATH/RUNPATH only `$ORIGIN`.
-- **PE:** ASLR, DEP and high-entropy ASLR; no writable+executable section.
+- **PE:** ASLR, DEP and high-entropy ASLR; no writable+executable section; Control Flow Guard (`GUARD_CF`, a non-empty CF function table and the instrumented flag in the load configuration; added in 8.8).
 - **Mach-O:** no writable+executable segment, no executable stack, rpaths relative to the image.
 
 Linkage policy (no shared libsodium, no exported libuv or libsodium symbols, `$ORIGIN` / `@rpath` loading) stays in `native/inspect-linux.sh` and `native/build-windows.ps1`.
@@ -130,4 +131,4 @@ Results on the CI artifacts of run 49728816029 (win-x64 and win-arm64 from run 4
 | osx-arm64 | Pass. Informational: linker (ad hoc) code signature present | Unchanged |
 | osx-x64 | Not scanned (artifact not yet available) | Covered by the CI package job |
 
-Informational items never fail the scan: stack protector and FORTIFY imports (present on glibc builds), CFG, and signature presence.
+Informational items never fail the scan: stack protector and FORTIFY imports (present on glibc builds) and signature presence. CFG was informational until 8.8 and is now a policy failure.

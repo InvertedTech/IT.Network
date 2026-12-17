@@ -1746,5 +1746,91 @@ The Phase 8 gate cannot pass until the owner answers these. The questions were p
      - (4) Authenticode and NuGet author signing; it needs an owner-provided certificate, and NuGet.org adds its repository signature;
      - (5) an independent external security review.
    - Previews to GitHub Packages are not blocked by these items.
+
+### 8.8 Pre-1.0 assurance: sanitizers, fuzzing and Windows CFG (owner decision 8.7 item 8)
+
+Implemented by the agent on 2026-12-17. CI proof is pending (see the end of this section).
+
+**Sanitizers (`native/sanitize-linux.sh`, CI job `native-sanitizers`).**
+- What the script does:
+  - Builds the fork and its unit tests in Debug with `-fsanitize=address,undefined -fno-sanitize-recover=all`.
+  - Checks that every test binary carries the ASan runtime.
+  - Runs `ctest -L unit` with LeakSanitizer enabled; any report fails the test.
+- Overrides:
+  - `ITNET_HYPERDHT_SRC` selects another checkout of the pinned fork.
+  - `ITNET_WORK_DIR` keeps the build.
+- First full run (WSL Ubuntu 26.04, GCC 15.2): no ASan or UBSan errors, but **60 of 1180 tests failed on leaks**. The leak triage found three library bugs and a set of test-teardown problems:
+  - **Library bug 1 (fork `9b059af`):** `QueryState::q` held its query strongly while the query's callbacks captured the state. `RpcSocket::close` drops in-flight requests without calling back, so a canceled or abandoned query was never freed.
+  - **Library bug 2 (fork `9b059af`):** `ConnState::query` in `connect.cpp` had the same cycle.
+  - **Library bug 3 (fork `8b1039f`):** the holepunch NAT-sampling wait captured its poll function in itself. An abandoned punch leaked its `PunchState`, pool, `Holepuncher` and sleepers, and the open timers made `uv_loop_close` fail with `EBUSY`. Shown by `ConnectVeto.*` (3 tests) and `ConnectPunchAddresses.PunchingRoundGossipsFullSampledSet`.
+  - **Test teardown (fork `9ecd8a2`, tests only):**
+    - Loops were closed before the test's `RpcHandlers` (with its unref'd gc timer) was destroyed.
+    - The socket-pool test kept its refs.
+    - C API tests never closed their servers.
+    - The LAN peer in `test_connect_paths` was never closed.
+- Fixes and documentation:
+  - Each fix is in `native/patches.md`. The submodule is pinned to `8b1039f`, pushed to `InvertedTech/hyperdht-cpp` branch `itnet` (fast-forward from `ce34722`), and `THIRD-PARTY-NOTICES.md` is updated.
+  - The C ABI is unchanged.
+  - Production `HyperDHT::finish_destroy` already destroyed handlers before draining, so bug 1's teardown pattern affected tests only. Bugs 1 to 3 were real leaks in long-running hosts.
+- Failure count across the fixes: 60 → 49 after bugs 1 and 2 → 4 after the test teardown → **0 after bug 3**.
+- Final run (WSL, at `8b1039f`):
+  - Command: `ctest -L unit -j8 --timeout 600 -E 'UdxCross|NoiseCross.HandshakeWithJS|RpcPing.CrossTestWithJS|HyperDHT.ValidateLocalAddressesFiltersInvalidBinds'`.
+  - Result: `100% tests passed, 0 tests failed out of 1180` (2 skipped by the suite: `HyperDHT.LiveConnect` and `RpcBootstrap.PingNode1`).
+  - The local exclusions are environmental only: WSL cannot spawn `node` for the 5 JS cross-tests, and WSL owns 10.255.255.254. CI runs the suite with no exclusions and with Node.js.
+- Not fixed, recorded:
+  - `SocketPool::destroy` deliberately keeps refs that are still held, to avoid a use-after-free from late `inactive()` calls. This is documented in `socket_pool.cpp` and bounded.
+  - `hyperdht.h` says the `hyperdht_server_create` handle is "owned by the HyperDHT instance", but only `hyperdht_server_close`/`_close_force` frees it; the header comment needs correcting in the fork.
+
+**Fuzzing.**
+- **Native (`native/fuzz-native.sh`, CI job `fuzz-native`):**
+  - Runs the fork's own 9 libFuzzer targets: compact encoding, DHT RPC messages, handshake and holepunch messages, Noise payloads and handshakes, blind relay, Protomux and secret stream.
+  - Built with clang, ASan and UBSan; seeded by the fork's `gen_seeds`; `-timeout=10 -rss_limit_mb=2048`.
+- **Managed (`tests/fuzz/IT.Network.Fuzz` and `tests/fuzz/fuzz-managed.sh`, CI job `fuzz-managed`):**
+  - Tooling: SharpFuzz 2.3.0 instruments the IT.* assemblies (and BouncyCastle for the TLS targets), and libFuzzer drives them through libfuzzer-dotnet (MIT, pinned commit `bd39d4e`).
+  - Seeds come from the real encoders.
+  - The 9 targets:
+    - `mux`: a multiplexer with plain, stream and negotiated RPC listeners;
+    - `negotiation`;
+    - `muxstream-handshake`;
+    - `identity`: contact records, delegations and revocations;
+    - `peerid`: peer ID text and recovery phrases;
+    - `keyfile`: encrypted key files under bounded Argon2 limits;
+    - `dht`: peer records and lookup values;
+    - `tls-server` and `tls-client`: inbound handshake bytes on each side.
+  - What counts as a finding: any exception other than the target's documented rejection type, any hang over 10 s, or a completed TLS handshake.
+  - The `run <target> <files>` and `seeds <dir>` modes work without the fuzzer (Windows and Linux).
+- **Finding (fixed):** within 128 executions the `mux` target hit `ArgumentOutOfRangeException` in `Multiplexer.RemovePendingLocked`.
+  - Cause: `Shutdown` cleared the identifier tables under the lock and closed the channels after releasing it. An application `Reject()`/`Close()` in that window indexed the cleared tables.
+  - Fix: `CloseChannel` and `CloseOverflowed` return once the multiplexer is closed; `Shutdown` closes every channel.
+  - New test `MultiplexerTests.Rejecting_or_closing_while_the_multiplexer_shuts_down_does_not_throw`: fails without the fix (`ArgumentOutOfRangeException`) and passes with it.
+  - The crash input replayed 200 times: 36/200 failures before the fix, 0/200 after.
+  - `IT.Network.Multiplexing.Tests`: 71/71 passed.
+  - Harness bug found on the way: instrumented code must not run before `LibFuzzer.Run`, so the target is resolved on the first input.
+- **Runs (WSL, 2026-12-17, 60 s per target, both exit 0, no findings):**
+  - Managed (instrumented, after the fix), executions per target: `mux` 62,651; `negotiation` 730,509; `muxstream-handshake` 1,018,898; `identity` 678,518; `peerid` 904,688; `keyfile` 889,102; `dht` 1,076,999; `tls-server` 26,606; `tls-client` 50,847. That is about 5.4M in total.
+  - Native at `8b1039f`, executions per target: compact 16.9M; messages 15.0M; handshake_msg 15.3M; holepunch_msg 11.5M; noise_payload 7.0M; blind_relay 21.9M; protomux 2.9M; noise_handshake 1.4M; secret_stream 15.9M. That is about 108M in total.
+  - An earlier 30 s native run at `ce34722` was also clean (about 41M executions).
+- 60 s per target is a smoke-level budget for CI. Longer campaigns use the same scripts with a larger argument.
+
+**Windows Control Flow Guard.**
+- `native/build-windows.ps1` compiles and links hyperdht and libudx with `/guard:cf`, and fails if any compile command lacks it (checked through `compile_commands.json`).
+- It also fails if the static `libsodium.lib` has no `.gfids` sections.
+- The vcpkg triplets (`x64-windows-itnet`, `arm64-windows-itnet`) build every port with `/guard:cf`.
+- `native/scan-native.py` now fails a PE image unless all of these hold:
+  - `GUARD_CF` is set;
+  - the load configuration has a non-empty CF function table;
+  - the load configuration has the CF-instrumented flag.
+  
+  GuardFlags alone is not accepted, because the MSVC CRT objects carry it even in images not linked with `/guard:cf`.
+- There is no local MSVC toolchain, so the Windows build is CI-only.
+
+**Other evidence (Windows, local).**
+- `dotnet build IT.Network.slnx -c Release`: 0 warnings, 0 errors (the fuzz project is in the solution).
+- `IT.Network.Architecture.Tests`: 4/4 passed.
+- actionlint: no findings.
+
+**CI proof:** pending. Required: `native-sanitizers`, `fuzz-native` and `fuzz-managed` succeed, and both Windows native jobs and the package job's scanner pass with CFG enforced.
+
 ### Remaining Phase 8 work
-- Apply the owner's 8.7 answers (license metadata, IDs, environments, possible build changes), then run `release.yml` for a development release and record the evidence. No release has been run.
+- 8.8 CI proof (above).
+- `vars.ITNET_RELEASE_APPROVED` (owner), then run `release.yml` for a development release and record the evidence. No release has been run.
