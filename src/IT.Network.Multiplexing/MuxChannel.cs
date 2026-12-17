@@ -129,10 +129,10 @@ public sealed class MuxChannel : IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 
-    internal void MarkOpen(ReadOnlyMemory<byte> remoteHandshake)
+    // State changes happen under the multiplexer lock, together with the identifier tables; the Mark* methods complete
+    // the tasks and queue outside it. Otherwise a concurrent Accept or Close could see a state its tables no longer match.
+    internal void MarkOpen()
     {
-        RemoteHandshake = remoteHandshake;
-        State = ChannelState.Open;
         _opened.TrySetResult();
     }
 

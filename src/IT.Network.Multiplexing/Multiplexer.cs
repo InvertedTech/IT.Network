@@ -317,6 +317,8 @@ public sealed partial class Multiplexer : IAsyncDisposable
                 default:
                     return;
             }
+
+            channel.State = ChannelState.Closed;
         }
 
         channel.MarkClosed(reason, null);
@@ -472,7 +474,8 @@ public sealed partial class Multiplexer : IAsyncDisposable
             TryEnqueueControlLocked(frame);
         }
 
-        channel.MarkOpen(channel.RemoteHandshake);
+        channel.State = ChannelState.Open;
+        channel.MarkOpen();
     }
 
     private void RemovePendingLocked(MuxChannel channel)
@@ -525,6 +528,11 @@ public sealed partial class Multiplexer : IAsyncDisposable
             {
                 channels.Add(channel);
             }
+        }
+
+        foreach (var channel in channels)
+        {
+            channel.State = ChannelState.Closed;
         }
 
         _local.Clear();
@@ -850,6 +858,8 @@ public sealed partial class Multiplexer : IAsyncDisposable
                 default:
                     return;
             }
+
+            channel.State = ChannelState.Closed;
         }
 
         LogChannelOverflow(_logger, channel.Protocol);
@@ -968,6 +978,8 @@ public sealed partial class Multiplexer : IAsyncDisposable
 
                 _remote[rid] = channel;
                 channel.RemoteId = (int)remoteId;
+                channel.RemoteHandshake = handshake.ToArray();
+                channel.State = ChannelState.Open;
                 paired = channel;
             }
             else if (_listeners.TryGetValue(protocol, out listener) && _pendingIncoming < Options.MaxPendingIncomingChannels)
@@ -987,7 +999,7 @@ public sealed partial class Multiplexer : IAsyncDisposable
 
         if (paired is not null)
         {
-            paired.MarkOpen(handshake.ToArray());
+            paired.MarkOpen();
         }
         else
         {
@@ -1027,6 +1039,10 @@ public sealed partial class Multiplexer : IAsyncDisposable
 
             channel = _local[(int)localId - 1];
             ReleaseLocalIdLocked((int)localId);
+            if (channel is not null)
+            {
+                channel.State = ChannelState.Closed;
+            }
         }
 
         channel?.MarkClosed(ChannelCloseReason.Rejected, null);
@@ -1063,6 +1079,8 @@ public sealed partial class Multiplexer : IAsyncDisposable
                 ReleaseLocalIdLocked(channel.LocalId);
                 reason = ChannelCloseReason.Remote;
             }
+
+            channel.State = ChannelState.Closed;
         }
 
         channel.MarkClosed(reason, null);

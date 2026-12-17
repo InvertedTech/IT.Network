@@ -88,6 +88,58 @@ public sealed class MultiplexerTests
         }
     }
 
+    // Found by the fuzz harness in CI (target mux): Accept racing the peer's close of the pending channel saw the request
+    // still pending after the close had removed it from the tables, and threw KeyNotFoundException.
+    [Fact]
+    public async Task Accepting_while_the_peer_closes_the_request_does_not_throw()
+    {
+        var (a, b) = CreatePair();
+        await using var _ = a;
+        await using var __ = b;
+        var listener = b.Listen("race");
+        var acceptor = Task.Run(async () =>
+        {
+            while (true)
+            {
+                IncomingChannelRequest request;
+                try
+                {
+                    request = await listener.AcceptRequestAsync(Ct);
+                }
+                catch (MultiplexerException)
+                {
+                    return;
+                }
+
+                try
+                {
+                    request.Accept().Close();
+                }
+                catch (MultiplexerException)
+                {
+                }
+            }
+        }, Ct);
+
+        // Cancelling right away sends the close straight after the open, so the peer's read loop handles the close
+        // while the acceptor is answering the request.
+        for (var i = 0; i < 2000; i++)
+        {
+            using var cancel = new CancellationTokenSource();
+            var open = a.OpenChannelAsync("race", cancellationToken: cancel.Token);
+            cancel.Cancel();
+            try
+            {
+                (await open.WithTimeout()).Close();
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or MultiplexerException)
+            {
+            }
+        }
+
+        listener.Dispose();
+        await acceptor.WithTimeout();
+    }
     [Fact]
     public async Task Opens_without_a_listener_are_rejected_and_listener_disposal_rejects_pending_requests()
     {
