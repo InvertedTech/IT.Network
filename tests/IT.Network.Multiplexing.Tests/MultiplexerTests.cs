@@ -53,6 +53,41 @@ public sealed class MultiplexerTests
         await AssertMessage(y, 0, Utf8("1"));
     }
 
+    // Found by the fuzz harness (tests/fuzz, target mux): Reject or Close racing multiplexer shutdown used to index the
+    // identifier tables after shutdown had cleared them and throw ArgumentOutOfRangeException.
+    [Fact]
+    public async Task Rejecting_or_closing_while_the_multiplexer_shuts_down_does_not_throw()
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            var (a, b) = CreatePair();
+            await using var _ = a;
+            var listener = b.Listen("race");
+            var pending = a.OpenChannelAsync("race", cancellationToken: Ct);
+            var request = await listener.AcceptRequestAsync(Ct).WithTimeout();
+            using var openListener = b.Listen("open");
+            var open = a.OpenChannelAsync("open", cancellationToken: Ct);
+            var channel = await openListener.AcceptAsync(cancellationToken: Ct).WithTimeout();
+            await open.WithTimeout();
+
+            using var start = new Barrier(3);
+            var reject = Task.Run(() =>
+            {
+                start.SignalAndWait(Ct);
+                request.Reject();
+            }, Ct);
+            var close = Task.Run(() =>
+            {
+                start.SignalAndWait(Ct);
+                channel.Close();
+            }, Ct);
+            start.SignalAndWait(Ct);
+            await b.DisposeAsync();
+            await Task.WhenAll(reject, close).WithTimeout();
+            await Assert.ThrowsAsync<MultiplexerException>(() => pending.WithTimeout());
+        }
+    }
+
     [Fact]
     public async Task Opens_without_a_listener_are_rejected_and_listener_disposal_rejects_pending_requests()
     {

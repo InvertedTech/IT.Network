@@ -289,6 +289,12 @@ public sealed partial class Multiplexer : IAsyncDisposable
         ChannelCloseReason reason;
         lock (_sync)
         {
+            // Shutdown already detached every channel and closes them outside the lock; the identifier tables are gone.
+            if (_closed)
+            {
+                return;
+            }
+
             switch (channel.State)
             {
                 case ChannelState.Open:
@@ -823,6 +829,11 @@ public sealed partial class Multiplexer : IAsyncDisposable
         ChannelCloseReason reason;
         lock (_sync)
         {
+            if (_closed)
+            {
+                return;
+            }
+
             switch (channel.State)
             {
                 case ChannelState.Open:
