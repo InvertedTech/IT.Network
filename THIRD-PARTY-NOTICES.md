@@ -1,6 +1,7 @@
 # Third-party notices
 
-IT.Network packages contain or depend on the following third-party components. Full license texts are shipped in the
+IT.Network itself is Copyright (c) 2026 InvertedTech and licensed under AGPL-3.0-or-later (`LICENSE`, shipped in every
+package as `LICENSE.txt`). IT.Network packages also contain or depend on the following third-party components. Full license texts are shipped in the
 `IT.HyperDHT.Native` package under `licenses/` (copied at pack time from the pinned sources) and are available at the
 source locations below.
 

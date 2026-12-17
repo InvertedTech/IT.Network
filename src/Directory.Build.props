@@ -12,11 +12,22 @@
     <PackageProjectUrl>https://github.com/InvertedTech/IT.Network</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>p2p;hyperdht;post-quantum;networking</PackageTags>
-    <!-- No PackageLicenseExpression/File: the original-code license is an open owner gate (docs/STATUS.md). -->
+    <!-- Owner decision 2026-12-17 (docs/STATUS.md 8.7): original code is AGPL-3.0-or-later, copyright InvertedTech. -->
+    <PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 InvertedTech</Copyright>
   </PropertyGroup>
 
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)PACKAGE-README.md" Pack="true" PackagePath="README.md" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="THIRD-PARTY-NOTICES.md" Visible="false" />
   </ItemGroup>
+
+  <!-- AGPL-3.0 requires a copy of the license with conveyed object code; the expression alone only references it.
+       NuGet treats an extension-less source as a folder, so LICENSE is copied to LICENSE.txt first. -->
+  <Target Name="ItNetAddLicenseFile" BeforeTargets="_GetPackageFiles">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)..\LICENSE" DestinationFiles="$(IntermediateOutputPath)LICENSE.txt" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <None Include="$(IntermediateOutputPath)LICENSE.txt" Pack="true" PackagePath="LICENSE.txt" Visible="false" />
+    </ItemGroup>
+  </Target>
 </Project>

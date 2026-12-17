@@ -3,8 +3,9 @@
 
 Usage: native/validate-packages.py <feed> <version> [--require-rid RID ...] [--commit SHA]
 
-Checks every library package and its symbol package. Each package must contain the readme, the notices, the assembly
-and its XML documentation, and a nuspec whose IT.* dependencies use the same version. When --commit is given, the
+Checks every library package and its symbol package. Each package must contain the readme, the notices, LICENSE.txt, the
+assembly and its XML documentation, and a nuspec with the AGPL-3.0-or-later license expression, the copyright line and
+IT.* dependencies at the same version. When --commit is given, the
 nuspec repository commit must match it. The native package must also carry the full license texts and every required
 RID's native assets, and no native assets for RIDs that were not required. Exits non-zero on the first set of failures.
 """
@@ -24,6 +25,8 @@ NATIVE_FILES = {
     "linux": ["libhyperdht.so", "libuv.so.1"],
     "osx": ["libhyperdht.dylib", "libuv.1.dylib"],
 }
+LICENSE_EXPRESSION = "AGPL-3.0-or-later"
+COPYRIGHT = "Copyright (c) 2026 InvertedTech"
 LICENSES = [
     "hyperdht-cpp-LGPL-3.0.txt", "GPL-3.0.txt", "libudx-Apache-2.0.txt", "libudx-NOTICE.txt", "libsodium-ISC.txt",
     "libuv-MIT.txt", "libuv-LICENSE-extra.txt",
@@ -53,7 +56,7 @@ def main():
             errors.append(f"missing symbol package {symbols.name}")
         with zipfile.ZipFile(path) as archive:
             names = set(archive.namelist())
-            for required in ["README.md", "THIRD-PARTY-NOTICES.md", f"lib/net10.0/{package}.dll",
+            for required in ["README.md", "THIRD-PARTY-NOTICES.md", "LICENSE.txt", f"lib/net10.0/{package}.dll",
                              f"lib/net10.0/{package}.xml"]:
                 if required not in names:
                     errors.append(f"{path.name}: missing {required}")
@@ -68,6 +71,11 @@ def main():
                 errors.append(f"{path.name}: nuspec version mismatch")
             if not metadata.findtext("n:readme", namespaces=ns):
                 errors.append(f"{path.name}: nuspec has no readme")
+            license_element = metadata.find("n:license", ns)
+            if license_element is None or license_element.get("type") != "expression" or license_element.text != LICENSE_EXPRESSION:
+                errors.append(f"{path.name}: nuspec license is not the expression {LICENSE_EXPRESSION}")
+            if metadata.findtext("n:copyright", namespaces=ns) != COPYRIGHT:
+                errors.append(f"{path.name}: nuspec copyright missing or wrong")
             repository = metadata.find("n:repository", ns)
             if repository is None or repository.get("url") != "https://github.com/InvertedTech/IT.Network":
                 errors.append(f"{path.name}: nuspec repository url missing or wrong")

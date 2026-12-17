@@ -9,7 +9,7 @@
 | 5 Discovery and swarms | **Gate passed** (2026-12-14, owner decisions; CI run 49421335577): signed contact records, topic derivation v1, resolvers, PQC-only `PeerSwarm`, HyperDHT transport adapter, Hyperswarm 4.17.2 raw interop, harness | See Phase 5 below; `docs/evidence/phase5-topic-vectors.md` |
 | 6 Multiplexing | **Gate passed** (2026-12-15, owner decisions; CI run 49656436191): Protomux 3.13.1-compatible framing and control messages with pinned raw fixture and live JS interop; channels, typed messages, negotiation, flow-controlled streams, RPC and contact-record serving over PQC sessions; harness. Framing (with a session format byte), negotiation, stream, RPC and contact-record v1 frozen; defaults approved | See Phase 6 below |
 | 7 Adaptive connectivity | **Gate passed** (2026-12-15, owner decisions; CI run 49689262441): direct, dedicated-relay and opt-in volunteer paths over the native blind relay; PSK resumption (`psk_dhe_ke`) and recovery of all channels; live migration on direct upgrade; relay service and container; harness. Ticket v1 and recovery v2 frozen; .NET fallback relay deferred; Phase 7 defaults confirmed | See Phase 7 below |
-| 8 Production readiness | **Blocked on owner decisions (8.7)**: 8.1-8.6 implemented and CI-proven (run 49731365612, all 25 jobs). Gate not passed: license, package IDs/ownership, credentials and release approval, mobile scope, VC++ runtime, glibc baseline, Windows signing, pre-1.0 assurance | See Phase 8 below |
+| 8 Production readiness | **Blocked on owner decisions (8.7)**: 8.1-8.6 implemented and CI-proven (run 49731365612, all 25 jobs). License decided (AGPL-3.0-or-later). Gate not passed: package IDs/ownership, credentials and release approval, mobile scope, VC++ runtime, glibc baseline, Windows signing, pre-1.0 assurance | See Phase 8 below |
 
 ## Open gates
 - Phase 2 gate passed; CGNAT, cellular and symmetric NAT evidence remain pending opt-in tests. win-x64 clean-machine load is deferred to release packaging (owner decision 2026-12-13).
@@ -1659,7 +1659,13 @@ CI run 49731365612 (ff5caab): **all 25 jobs succeeded.**
 
 The Phase 8 gate cannot pass until the owner answers these. The questions were prepared for the owner on 2026-12-16. Recommendations are proposals, not decisions.
 
-1. **License of the original code.** The repository has an AGPL-3.0 `LICENSE` file from the initial commit, never confirmed.
+1. **License of the original code: DECIDED 2026-12-17 by the owner: AGPL-3.0-or-later, copyright holder InvertedTech.** Applied:
+   - `src/Directory.Build.props` sets `PackageLicenseExpression` `AGPL-3.0-or-later` and `Copyright` `Copyright (c) 2026 InvertedTech`. A target copies `LICENSE` into every package as `LICENSE.txt`, because AGPL-3.0 requires the license text to accompany object code.
+   - `native/validate-packages.py` now fails without `LICENSE.txt`, the license expression or the copyright line. The first local pack failed on all ten packages with "missing LICENSE.txt"; NuGet treated the extension-less source as a folder, as in 8.2. After the copy target: `native/pack.sh /tmp/licfeed lictest win-x64` (Git Bash, Windows, win-x64 assets from CI run 49731365612) passed validation for 10 packages, and the nuspec shows `<license type="expression">AGPL-3.0-or-later</license>` and the copyright.
+   - `LICENSE` is the GNU AGPL-3.0 text. Compared with https://www.gnu.org/licenses/agpl-3.0.txt, the only difference is the line wrap of two lines in the "How to Apply" appendix.
+   - README, package README, `THIRD-PARTY-NOTICES.md` and `docs/platforms.md` updated. The bundled licenses (LGPL-3.0, Apache-2.0, MIT, ISC) permit distribution in an AGPLv3 work.
+   - The `release.yml` license check now passes; actionlint 1.7.12 reports no findings.
+   - Original discussion: the repository had an AGPL-3.0 `LICENSE` file from the initial commit, never confirmed.
    - Options: MIT; Apache-2.0 (patent grant); LGPL-3.0 (matches hyperdht-cpp); MPL-2.0 (file-level copyleft); AGPL-3.0 (strong network copyleft, which also spreads to linking apps).
    - All options are compatible with shipping hyperdht-cpp (LGPL-3.0) as a replaceable shared library.
    - Proposal: Apache-2.0 for maximum reuse, or LGPL-3.0/MPL-2.0 if changes must flow back.

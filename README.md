@@ -10,7 +10,7 @@ IT.Network is a free, open-source .NET 10 peer-to-peer networking stack. It prov
 
 Production code is .NET only. Node.js is used only as an interoperability test oracle (`tests/interop`).
 
-> **Development status.** Phases 1-7 have passed. Phase 8 (production readiness) is in progress and is blocked on owner decisions: package names and ownership, the license of the original code, publishing credentials and release approval, mobile scope, VC++ runtime packaging and Windows code signing. Nothing has been published. See [docs/STATUS.md](docs/STATUS.md).
+> **Development status.** Phases 1-7 have passed. Phase 8 (production readiness) is in progress and is blocked on owner decisions: package names and ownership, publishing credentials and release approval, mobile scope, VC++ runtime packaging and Windows code signing. Nothing has been published. See [docs/STATUS.md](docs/STATUS.md).
 
 ## Packages
 
@@ -114,7 +114,9 @@ API reference: every package ships XML documentation (`GenerateDocumentationFile
 
 ## License
 
-The repository contains an AGPL-3.0 `LICENSE` file. The license that applies to the original IT.Network code has not been confirmed by the owner yet, and packages carry no license metadata until it is. Third-party components keep their own licenses (`THIRD-PARTY-NOTICES.md`): hyperdht-cpp is LGPL-3.0 and is shipped as a replaceable shared library.
+Copyright (c) 2026 InvertedTech. IT.Network is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version ([LICENSE](LICENSE), SPDX `AGPL-3.0-or-later`). Every package carries the license expression and the full text as `LICENSE.txt`.
+
+The AGPL applies to software that incorporates these libraries: if you distribute it, or let users interact with a modified version over a network, you must offer them the corresponding source under the AGPL. Third-party components keep their own licenses (`THIRD-PARTY-NOTICES.md`): hyperdht-cpp is LGPL-3.0 and is shipped as a replaceable shared library.
 
 ## Security
 

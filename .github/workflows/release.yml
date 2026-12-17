@@ -1,6 +1,6 @@
 # Release: development builds to GitHub Packages, stable releases to NuGet.org (docs/06-release.md).
 #
-# Fails at the gate until the owner approves package names and ownership, the original-code license, credentials and
+# Fails at the gate until the owner approves package names and ownership, credentials and
 # the release itself (docs/STATUS.md, Phase 8). Manual dispatch from main only; never runs on pull requests. The full
 # CI runs first (ci.yml as a reusable workflow), and its feed must contain every RID. Each publish job uses a protected
 # environment (configure required reviewers in the repository settings) and only the permission it needs.
@@ -43,17 +43,17 @@ jobs:
         id: check
         shell: bash
         env:
-          # Repository variable set by the owner once names, ownership, license, credentials and release are approved.
+          # Repository variable set by the owner once names, ownership, credentials and release are approved.
           APPROVED: ${{ vars.ITNET_RELEASE_APPROVED }}
           CHANNEL: ${{ inputs.channel }}
           VERSION: ${{ inputs.version }}
         run: |
           fail=0
           if [ "$APPROVED" != "true" ]; then
-            echo "::error::Release not approved: repository variable ITNET_RELEASE_APPROVED is not 'true' (package names, ownership, license, credentials and release approval are open owner gates, docs/STATUS.md)"; fail=1
+            echo "::error::Release not approved: repository variable ITNET_RELEASE_APPROVED is not 'true' (package names, ownership, credentials and release approval are open owner gates, docs/STATUS.md)"; fail=1
           fi
           if ! grep -Eq '<PackageLicense(Expression|File)>' src/Directory.Build.props; then
-            echo "::error::No package license metadata: the original-code license is an open owner gate"; fail=1
+            echo "::error::No package license metadata in src/Directory.Build.props (the owner chose AGPL-3.0-or-later)"; fail=1
           fi
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "::error::Releases run from main only (ref $GITHUB_REF)"; fail=1

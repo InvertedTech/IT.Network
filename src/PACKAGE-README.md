@@ -5,8 +5,8 @@ through the pinned [hyperdht-cpp](https://github.com/InvertedTech/hyperdht-cpp) 
 `SecP384r1MLKEM1024`) TLS 1.3 sessions over the DHT stream, stable peer identities, swarms, multiplexed channels, streams and RPC,
 relays, and adaptive connectivity.
 
-This is a **development build**. Package names, ownership and the license of the original code have not been approved
-for release yet; see the
+IT.Network is licensed under AGPL-3.0-or-later (copyright InvertedTech); the license text is included as `LICENSE.txt`.
+This is a **development build**. Package names and ownership have not been approved for release yet; see the
 [project status](https://github.com/InvertedTech/IT.Network/blob/main/docs/STATUS.md).
 
 ## Packages
@@ -33,5 +33,7 @@ level of each RID. Android and iOS are not supported.
 
 ## Licenses
 
-Third-party components and their licenses are listed in `THIRD-PARTY-NOTICES.md`, which is included in every package.
+IT.Network's own code is licensed under the GNU Affero General Public License, version 3 or later. Software that
+incorporates these packages must meet its terms, including offering the corresponding source to users who interact
+with a modified version over a network. Third-party components and their licenses are listed in `THIRD-PARTY-NOTICES.md`, which is included in every package.
 hyperdht-cpp is LGPL-3.0 and is shipped as a replaceable shared library.
