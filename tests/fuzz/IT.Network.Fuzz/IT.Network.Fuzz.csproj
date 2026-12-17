@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Coverage-guided fuzz targets for the managed parsers that take untrusted input (owner decision, docs/STATUS.md 8.7).
+    Run with tests/fuzz/fuzz-managed.sh (SharpFuzz instrumentation + libFuzzer); `run` and `seeds` modes work without it.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>false</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SharpFuzz" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\IT.HyperDHT\IT.HyperDHT.csproj" />
+    <ProjectReference Include="..\..\..\src\IT.Identity\IT.Identity.csproj" />
+    <ProjectReference Include="..\..\..\src\IT.Network.Multiplexing\IT.Network.Multiplexing.csproj" />
+    <ProjectReference Include="..\..\..\src\IT.Network.Security\IT.Network.Security.csproj" />
+  </ItemGroup>
+
+</Project>

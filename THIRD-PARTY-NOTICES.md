@@ -9,7 +9,7 @@ source locations below.
 
 | Component | Version / commit | License | Source | Linkage |
 | --- | --- | --- | --- | --- |
-| hyperdht-cpp (InvertedTech fork, branch `itnet`) | `ce347229381eab6510759c7d5eca6c1bb55c5083` | LGPL-3.0 | https://github.com/InvertedTech/hyperdht-cpp | Shared library `hyperdht` (`hyperdht.dll`, `libhyperdht.so`, `libhyperdht.dylib`) |
+| hyperdht-cpp (InvertedTech fork, branch `itnet`) | `8b1039f46f1197cea8ccd037df63641be922b7ae` | LGPL-3.0 | https://github.com/InvertedTech/hyperdht-cpp | Shared library `hyperdht` (`hyperdht.dll`, `libhyperdht.so`, `libhyperdht.dylib`) |
 | libudx | `759bf7641347f65a1896d4bc4c3b1606a459f466` | Apache-2.0 (with `NOTICE`) | https://github.com/holepunchto/libudx | Statically linked into `hyperdht` |
 | libsodium | 1.0.22-RELEASE (`77e1ce5d6dee871c49ef211222ba18ef0c486bda`) | ISC | https://github.com/jedisct1/libsodium | Statically linked into `hyperdht`; no `sodium_*` symbols are exported |
 | libuv | v1.51.0 (`5152db2cbfeb5582e9c27c5ea1dba2cd9e10759b`) | MIT (code; CC-BY-4.0 docs not shipped) | https://github.com/libuv/libuv | Separate shared library `uv` (`uv.dll`, `libuv.so.1`, `libuv.1.dylib`) |
