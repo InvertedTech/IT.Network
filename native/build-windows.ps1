@@ -80,6 +80,10 @@ if ($uvVersion -notmatch '#define UV_VERSION_MAJOR 1\s' -or $uvVersion -notmatch
 $sodiumVersion = Get-Content (Join-Path $prefix 'include\sodium\version.h') -Raw
 if ($sodiumVersion -notmatch 'SODIUM_VERSION_STRING\s+"1\.0\.22"') { throw 'vcpkg libsodium is not 1.0.22.' }
 if (Test-Path (Join-Path $prefix 'bin\libsodium.dll')) { throw 'libsodium must be static, but a DLL was installed.' }
+# Objects compiled with /guard:cf carry .gfids sections; the static libsodium is linked into hyperdht.dll.
+$sodiumGfids = @((& dumpbin /nologo /headers (Join-Path $prefix 'lib\libsodium.lib')) -match '\.gfids').Count
+if ($sodiumGfids -eq 0) { throw 'libsodium.lib has no .gfids sections: it was not compiled with /guard:cf.' }
+Write-Host "libsodium.lib: $sodiumGfids .gfids section headers (/guard:cf)"
 
 # libhyperdht (shared) with clang-cl.
 $build = Join-Path $WorkDir 'hyperdht'
@@ -88,10 +92,20 @@ Invoke-Checked cmake @(
     '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_SHARED_LIBS=ON', '-DHYPERDHT_BUILD_TESTS=OFF',
     "-DCMAKE_C_COMPILER=$clangCl", "-DCMAKE_CXX_COMPILER=$clangCl",
     # libudx passes int* to Winsock setsockopt(const char*); Clang 20+ errors where MSVC cl only warns (C4133).
-    '-DCMAKE_C_FLAGS_INIT=-Wno-error=incompatible-pointer-types',
+    # Control Flow Guard (owner decision, docs/STATUS.md 8.7): compile and link with /guard:cf.
+    '-DCMAKE_C_FLAGS_INIT=-Wno-error=incompatible-pointer-types /guard:cf', '-DCMAKE_CXX_FLAGS_INIT=/guard:cf',
+    '-DCMAKE_SHARED_LINKER_FLAGS_INIT=/guard:cf', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
     "-DCMAKE_TOOLCHAIN_FILE=$(Join-Path $vcpkgRoot 'scripts\buildsystems\vcpkg.cmake')",
     "-DVCPKG_TARGET_TRIPLET=$triplet", "-DVCPKG_INSTALLED_DIR=$installed", '-DVCPKG_MANIFEST_MODE=OFF')
 Invoke-Checked cmake @('--build', $build)
+
+# Every hyperdht/libudx translation unit must be CF-instrumented; scan-native.py checks the linked images.
+$commands = Get-Content (Join-Path $build 'compile_commands.json') -Raw | ConvertFrom-Json
+$unguarded = @($commands | ForEach-Object { $_ } | Where-Object { $_.command -notmatch '(^|\s)[/-]guard:cf(\s|$)' })
+if (@($commands).Count -eq 0 -or $unguarded.Count -gt 0) {
+    throw "Compile commands without /guard:cf: $(@($unguarded | ForEach-Object { $_.file }) -join ', ')"
+}
+Write-Host "/guard:cf on all $(@($commands).Count) hyperdht/libudx compile commands"
 
 Copy-Item (Join-Path $build 'hyperdht.dll') $OutputDir -Force
 Copy-Item (Join-Path $prefix 'bin\uv.dll') $OutputDir -Force

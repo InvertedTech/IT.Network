@@ -6,9 +6,10 @@ Usage: scan-native.py DIR [DIR ...]
 Scans every libhyperdht/libuv/hyperdht/uv binary below the given directories. Policy failures exit 1:
   ELF     no writable+executable segment, non-executable stack, RELRO, BIND_NOW (full RELRO), no TEXTREL,
           RPATH/RUNPATH only $ORIGIN
-  PE      ASLR (DYNAMIC_BASE), DEP (NX_COMPAT), HIGH_ENTROPY_VA on 64-bit, no writable+executable section
+  PE      ASLR (DYNAMIC_BASE), DEP (NX_COMPAT), HIGH_ENTROPY_VA on 64-bit, no writable+executable section,
+          Control Flow Guard (GUARD_CF and a CF-instrumented load configuration; owner decision 8.7)
   Mach-O  no writable+executable segment, no MH_ALLOW_STACK_EXECUTION, LC_RPATH only @loader_path/@executable_path
-Informational (reported, never fails): stack protector and FORTIFY imports, Control Flow Guard, Authenticode
+Informational (reported, never fails): stack protector and FORTIFY imports, Authenticode
 signature presence, code signature presence.
 """
 import hashlib
@@ -143,19 +144,38 @@ def scan_pe(data, r):
     r.check(bool(dllchar & 0x100), 'DEP (NX_COMPAT)')
     if is64:
         r.check(bool(dllchar & 0x20), 'HIGH_ENTROPY_VA')
-    r.note('Control Flow Guard (GUARD_CF): ' + ('yes' if dllchar & 0x4000 else 'no'))
     dirs = opt + (112 if is64 else 96)
     _, cert_size = struct.unpack_from('<II', data, dirs + 4 * 8)
     r.note('Authenticode signature: ' + ('present' if cert_size else 'none'))
     sec = opt + optsize
     wx = []
+    sections = []
     for i in range(nsections):
         o = sec + i * 40
         name = data[o:o + 8].rstrip(b'\0').decode(errors='replace')
+        vsize, va, rawsize, rawptr = struct.unpack_from('<IIII', data, o + 8)
+        sections.append((va, max(vsize, rawsize), rawptr))
         chars, = struct.unpack_from('<I', data, o + 36)
         if chars & 0x80000000 and chars & 0x20000000:
             wx.append(name)
     r.check(not wx, 'no writable+executable section' + (f' ({", ".join(wx)})' if wx else ''))
+    # Linking with /guard:cf sets GUARD_CF and fills the load configuration's CF function table. GuardFlags alone
+    # proves nothing: the MSVC CRT objects are CF-instrumented even when the image is not linked with /guard:cf.
+    # build-windows.ps1 checks that every hyperdht/libudx object is compiled with /guard:cf.
+    load_rva, load_size = struct.unpack_from('<II', data, dirs + 10 * 8)
+    guard_flags = guard_count = None
+    count_at, flags_at = (0x88, 0x90) if is64 else (0x54, 0x58)
+    for va, size, rawptr in sections:
+        if load_rva and va <= load_rva < va + size:
+            o = rawptr + load_rva - va
+            declared, = struct.unpack_from('<I', data, o)
+            if declared >= flags_at + 4 and load_size >= flags_at + 4:
+                guard_count, = struct.unpack_from('<Q' if is64 else '<I', data, o + count_at)
+                guard_flags, = struct.unpack_from('<I', data, o + flags_at)
+            break
+    r.check(bool(dllchar & 0x4000) and bool(guard_count) and bool(guard_flags and guard_flags & 0x100),
+            f'Control Flow Guard (GUARD_CF {"set" if dllchar & 0x4000 else "not set"}, '
+            f'{guard_count or 0} CF function table entries, GuardFlags 0x{guard_flags or 0:08x})')
     r.note(f'machine 0x{machine:04x}')
 
 
