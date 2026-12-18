@@ -1836,6 +1836,10 @@ Implemented by the agent on 2026-12-17. CI proof is pending (see the end of this
 **Other evidence (Windows, local).**
 - `dotnet build IT.Network.slnx -c Release`: 0 warnings, 0 errors (the fuzz project is in the solution).
 - `IT.Network.Architecture.Tests`: 4/4 passed.
+- With the CI-built win-x64 `hyperdht.dll`/`uv.dll` from run 50184826698 copied into `native/artifacts/win-x64` (ignored by git), and `ITNET_REQUIRE_NATIVE=1 ITNET_REQUIRE_INTEROP=1`, the whole solution (Release) gave 398 tests: 387 passed, 10 skipped, 1 failed.
+  - The failure is expected: `AbiLayoutTests` fails when native tests are required and `ITNET_ABI_PROBE_OUTPUT` is not set, and the ABI probe is compiled only in CI.
+  - The 10 skips: 7 `OpenSslInteropTests` (no OpenSSL 3.5+ on this machine) and 3 X25519 `dotnet-platform` cases (the platform provider has no X25519 on Windows).
+  - Without the native DLLs, the 56 additional native tests skip, which is the 66 skips reported earlier. CI builds the native library and runs every job with these variables set.
 - actionlint: no findings.
 
 **CI proof.**
